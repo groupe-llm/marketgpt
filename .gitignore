@@ -3,6 +3,8 @@ __pycache__/
 *.py[cod]
 *.so
 .venv/
+.uv-cache/
+.uv-python/
 venv/
 env/
 .pytest_cache/
