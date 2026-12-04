@@ -1,0 +1,22 @@
+# Racine du monorepo (workspace uv "virtuel" : pas de package ici, seulement la config commune).
+# Installer tout le projet :  uv sync --all-packages
+
+[tool.uv.workspace]
+members = ["packages/*", "apps/api"]  # apps/web est en Vue (npm), hors workspace Python
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["packages", "apps/api"]
+addopts = "--import-mode=importlib -q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

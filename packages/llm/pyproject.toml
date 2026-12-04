@@ -1,0 +1,24 @@
+[project]
+name = "marketgpt-llm"
+version = "0.1.0"
+description = "Tâche 3 (Xayma) : choix du modèle, compréhension de la question, pipeline de bout en bout"
+requires-python = ">=3.11"
+dependencies = [
+    "marketgpt-contracts",
+    "marketgpt-market-data",
+    "marketgpt-news",
+    "marketgpt-decision",
+]
+
+[tool.uv.sources]
+marketgpt-contracts = { workspace = true }
+marketgpt-market-data = { workspace = true }
+marketgpt-news = { workspace = true }
+marketgpt-decision = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/marketgpt_llm"]

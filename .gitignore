@@ -1,0 +1,54 @@
+# ---------- Python
+__pycache__/
+*.py[cod]
+*.so
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+build/
+dist/
+.ipynb_checkpoints/
+
+# ---------- Node / Vue
+node_modules/
+apps/web/dist/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.vite/
+
+# ---------- Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ---------- Données / caches
+data/cache/
+data/raw/
+*.parquet
+*.sqlite
+*.db
+*.log
+
+# ---------- IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*.code-workspace
+
+# ---------- OS
+.DS_Store
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/

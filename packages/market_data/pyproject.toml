@@ -1,0 +1,16 @@
+[project]
+name = "marketgpt-market-data"
+version = "0.1.0"
+description = "Tâche 1 (Thomas) : historique de l'indice + indicateurs techniques"
+requires-python = ">=3.11"
+dependencies = ["marketgpt-contracts"]
+
+[tool.uv.sources]
+marketgpt-contracts = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/marketgpt_market_data"]
