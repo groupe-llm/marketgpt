@@ -1,13 +1,23 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { defineAsyncComponent, onBeforeUnmount, ref } from 'vue'
 import ChatView from './components/ChatView.vue'
 import Sidebar from './components/Sidebar.vue'
 
+const Intelligence=defineAsyncComponent(()=>import('./components/Intelligence.vue'))
+const TradingLab=defineAsyncComponent(()=>import('./components/TradingLab.vue'))
+const tabs = [{id:'assistant',label:'Market Assistant'},{id:'intelligence',label:'Market Intelligence'},{id:'lab',label:'Trading Lab'}]
+const page=ref('')
+function navigate(){page.value=tabs.find(t=>t.id===location.hash.slice(1))?.id??'assistant'}
+navigate()
+window.addEventListener('hashchange',navigate)
+onBeforeUnmount(()=>window.removeEventListener('hashchange',navigate))
 const sidebarOpen = ref(false)
 </script>
 
 <template>
-  <div class="shell">
+  <nav class="workspace-nav" aria-label="Navigation principale"><b>MarketGPT</b><a v-for="t in tabs" :key="t.id" :href="'#'+t.id" :aria-current="page===t.id?'page':undefined">{{t.label}}</a></nav>
+  <Intelligence v-if="page==='intelligence'"/><TradingLab v-if="page==='lab'"/>
+  <div v-show="page==='assistant'" class="shell">
     <Sidebar :open="sidebarOpen" @close="sidebarOpen = false" />
     <div v-if="sidebarOpen" class="scrim" @click="sidebarOpen = false" />
     <main class="main">
@@ -20,9 +30,9 @@ const sidebarOpen = ref(false)
 .shell {
   display: grid;
   grid-template-columns: 280px minmax(0, 1fr);
-  height: 100dvh;
+  height: calc(100dvh - 56px);
 }
-.main { min-width: 0; height: 100dvh; }
+.main { min-width: 0; height: calc(100dvh - 56px); }
 .scrim { display: none; }
 
 @media (max-width: 860px) {
