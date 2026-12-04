@@ -1,89 +1,60 @@
 # MarketGPT
 
-Assistant d'aide à la décision : on pose une question (« SPY au 2025-03-14, j'achète ou je vends ? »),
-le système récupère l'état de l'indice et les actualités **disponibles à cette date**, puis un LLM
-répond `buy` / `sell` / `hold` avec une justification et un niveau de confiance.
+**Qwen prend-il de meilleures décisions sur SPY après un entraînement spécialisé en finance ?** MarketGPT permet de poser une question au modèle, d’inspecter les informations disponibles à la date de sa réponse, puis de mesurer les conséquences de ses décisions sur un portefeuille virtuel. SPY est un fonds coté qui suit l’indice américain S&P 500.
 
-> ⚠ Projet étudiant expérimental. Ce n'est pas un conseil financier.
+## Lancer la démo
 
-## Architecture
+Il faut Git, Python 3.11 ou supérieur, [uv](https://docs.astral.sh/uv/) et Node.js 22 avec npm. La démo fonctionne avec les réglages par défaut, sans clé API ni GPU.
 
-```
-Vue (apps/web) ──HTTP──▶ FastAPI (apps/api) ──▶ marketgpt_llm.answer(question)
-                                                   │
-                          parse_query ─────────────┤  (Query)
-                          get_market_data ─────────┤  (MarketData)   ◀ packages/market_data
-                          get_news ────────────────┤  (NewsDigest)   ◀ packages/news
-                          build_messages + LLM ────┤                 ◀ packages/decision
-                          parse_decision ──────────┘  (Decision)
-                                                   ▲
-                  packages/evaluation ── backtest ─┘  (appelle decide() sur des dates passées)
+```sh
+git clone https://github.com/groupe-llm/marketgpt.git
+cd marketgpt
+uv sync --all-packages --locked
+npm ci
+npm run dev:app -w apps/web
 ```
 
-Tous les objets échangés sont définis **une seule fois** dans `packages/contracts`.
+Ouvrez **[MarketGPT sur localhost:5173](http://localhost:5173)**. La dernière commande démarre l’interface Vue et l’API FastAPI. Gardez ce terminal ouvert pendant la visite. Si l’interface ne reçoit aucune réponse, [vérifiez que l’API répond](http://localhost:8000/api/health).
 
-## Qui fait quoi
+## Essayer les trois écrans
 
-| # | Dossier | Responsable | Point d'entrée à livrer |
-|---|---------|-------------|-------------------------|
-| 1 | `packages/market_data` | Thomas | `get_market_data(ticker, as_of) -> MarketData` |
-| 2 | `packages/news` | Macéo | `get_news(ticker, as_of) -> NewsDigest` |
-| 3 | `packages/llm` | Xayma | `answer(question) -> Decision`, choix du modèle, `get_client()` |
-| 4 | `packages/decision` | Sunraku | `build_messages(...)`, `parse_decision(...)` |
-| 5 | `packages/evaluation` | Saad | `run_backtest(...)`, métriques, rapport |
-| 6 | `apps/web` (Vue), `apps/api`, repo, démo | Adam | appli qui tourne |
-| – | `packages/contracts` | **tout le monde** | modèles partagés — toute modif = PR relue |
+1. **Market Assistant — obtenir une décision.** Posez la question « SPY au 2025-06-03, j’achète ou je vends ? ». La carte affiche l’action proposée, son horizon, sa justification et la source utilisée. Avec la configuration initiale, les prix sont synthétiques et la réponse suit des règles de démonstration.
+2. **Market Intelligence — examiner les indices.** Sur la carte, cliquez sur **Inspecter les observations**. Vous retrouvez la date de la question. Survolez la courbe pour lire une clôture, puis examinez les articles, leur provenance et les éventuels signaux de modèles.
+3. **Trading Lab — voir ce que la décision aurait donné.** Ouvrez **Configurer une expérience**, gardez **Fixture pédagogique** et cliquez sur **Démarrer**. La fixture est un scénario synthétique reproductible. Une fois les neuf séances évaluées, sélectionnez la décision du 2 juin dans le journal, lisez ce que le système savait, puis cliquez sur **Révéler le résultat observé**. L’ordre est simulé à l’ouverture du 3 juin. La courbe **SPY passif** montre ce qu’aurait donné l’achat initial de SPY suivi de sa conservation.
 
-Tout fonctionne déjà de bout en bout avec des **données factices** : chacun remplace son mock
-par la vraie implémentation (les `TODO @Prénom` indiquent où) sans bloquer les autres.
+![Trading Lab après la démo pédagogique, avec la valeur du portefeuille et la courbe de comparaison de SPY](docs/screens/lab.png)
 
-## Installation
+## Passer de la démo à l’expérience scientifique
 
-Prérequis : Python ≥ 3.11, [uv](https://docs.astral.sh/uv/) (`pip install uv`), Node ≥ 20.
+| Votre objectif | Ce qu’il vous faut | Guide |
+|---|---|---|
+| Présenter une décision puis son résultat, y compris hors ligne | Une exécution pédagogique déjà enregistrée | [Parcours de soutenance et journal de replay](docs/trading-lab.md) |
+| Utiliser Qwen dans le chat | Un serveur Ollama accessible et le modèle configuré, par défaut `qwen3:8b` | [Configurer le client LLM](packages/llm/README.md) |
+| Entraîner Qwen3-8B sur des exemples financiers | Une archive SPY horodatée, un GPU CUDA et le profil LoRA ou QLoRA adapté | [Construire le dataset, vérifier le GPU et lancer l’entraînement](docs/financial-sft.md) |
+| Comparer Qwen original et Qwen spécialisé | Le checkpoint de base épinglé, l’adaptateur entraîné et des données de test réservées | [Évaluation comparative et lecture des résultats](docs/financial-sft.md) |
 
-```powershell
-uv sync --all-packages        # crée .venv et installe tous les packages Python en mode éditable
-npm install                   # à la racine : installe le front Vue (workspace npm)
+**Ce que l’on mesure.** Le test à entrées fixes donne exactement le même dossier aux deux modèles. On peut ainsi comparer leur respect du format, les éléments qu’ils citent et la cohérence de leurs décisions. En replay, chacun gère ses propres 10 000 USD virtuels. Après un premier achat différent, leurs liquidités et leurs positions peuvent diverger. Les deux portefeuilles conservent les mêmes règles de frais, de glissement et d’exécution à l’ouverture suivante.
+
+**État des résultats.** Le dépôt fournit la chaîne d’entraînement et d’évaluation. La livraison initiale a vérifié deux étapes d’entraînement LoRA sur un modèle miniature en CPU. Pour présenter une performance de Qwen3-8B, il faut produire l’adaptateur sur GPU et exécuter l’évaluation sur l’archive réelle. Les valeurs de la capture ci-dessus proviennent uniquement de la fixture.
+
+## Contribuer
+
+| Partie du projet | Où intervenir | Référent |
+|---|---|---|
+| Cours de marché et indicateurs | [packages/market_data](packages/market_data) | Thomas |
+| Actualités et sentiment | [packages/news](packages/news) | Macéo |
+| Client LLM et pipeline conversationnel | [packages/llm](packages/llm) | Xayma |
+| Prompts et lecture des décisions | [packages/decision](packages/decision) | Sunraku |
+| Replay, métriques et fine-tuning | [packages/evaluation](packages/evaluation) | Saad |
+| Interface et API | [apps/web](apps/web) · [apps/api](apps/api) | Adam |
+| Contrats partagés | [packages/contracts](packages/contracts) | Équipe |
+
+Avant d’ouvrir une pull request, lancez les vérifications depuis la racine du dépôt.
+
+```sh
+uv run ruff check .
+uv run pytest
+npm run build -w apps/web
 ```
 
-Copier `.env.example` en `.env` si besoin (clés d'API, `MARKETGPT_MOCK=0` pour les vraies données).
-
-## Commandes utiles
-
-```powershell
-uv run pytest                                          # tous les tests
-uv run ruff check . --fix                              # lint + tri des imports
-uv run python -m marketgpt_llm "SPY au 2025-03-14 ?"   # pipeline en ligne de commande
-uv run python -m marketgpt_eval                        # backtest
-npm run dev:app -w apps/web                            # API + front ensemble → http://localhost:5173
-npm run dev -w apps/web                                # front seul
-npm run dev:api -w apps/web                            # API seule → http://localhost:8000/docs
-```
-
-## Règles d'équipe
-
-1. **Fuite du futur** : pour une date `as_of`, aucune donnée postérieure. Les modèles `MarketData`
-   et `NewsDigest` refusent de se construire sinon. Seule l'évaluation a le droit d'utiliser
-   `get_forward_return`.
-2. **Mémoire du LLM** : évaluer de préférence sur des dates postérieures à la date de coupure du modèle.
-3. **Contrats** : on ne change pas un modèle de `contracts` (ni le type miroir `apps/web/src/api.ts`)
-   sans prévenir le groupe.
-4. Jamais de clé d'API dans le code ou dans git → `.env`.
-
-## Décisions encore ouvertes
-
-- [ ] Horizon : 1 jour ou 1 semaine ? (par défaut 5 jours de bourse : `DEFAULT_HORIZON_DAYS`)
-- [ ] API de données de marché (tâche 1)
-- [ ] Source(s) d'actualités, RAG ou résumé (tâche 2)
-- [ ] Modèle LLM et sa date de coupure (tâche 3)
-- [ ] Période et métriques du backtest (tâche 5)
-
-## Market Intelligence et Trading Lab
-
-Le laboratoire conserve chaque décision, son contexte horodaté, son exécution à l'ouverture suivante et la valeur du portefeuille SPY. Le mode pédagogique est disponible sans clé. Le guide décrit la démonstration, l'archive réelle, les hypothèses scientifiques et le scheduler prospectif.
-
-[Guide de soutenance et d'exploitation](docs/trading-lab.md)
-
-## Spécialisation de Qwen3-8B
-
-Le cycle supervisé, les profils GPU, le protocole temporel et le parcours de soutenance figurent dans le [guide du fine-tuning](docs/financial-sft.md). Le chat Ollama et les anciennes expériences fonctionnent indépendamment de la pile GPU.
+Pour modifier une source de données, conservez la date à laquelle chaque observation était réellement disponible. Pour modifier un contrat partagé, faites relire le changement par les responsables des modules concernés. Voir les [règles de contribution](CONTRIBUTING.md) et la [documentation interactive de l’API locale](http://localhost:8000/docs).
