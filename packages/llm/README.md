@@ -60,6 +60,24 @@ uv run python -m marketgpt_llm "Le S&P 500 hier, j'achète ?"
 npm run dev:app -w apps/web     # interface → http://localhost:5173
 ```
 
+Sans GPU NVIDIA, Ollama fait tourner Qwen sur le processeur. Une question prend alors environ 2 minutes, car le modèle est appelé deux fois : pour comprendre la question, puis pour décider. Le premier appel charge en plus le modèle en mémoire. Ce temps dépasse le délai par défaut de 120 s : définissez `MARKETGPT_LLM_TIMEOUT=600`.
+
+Les données envoyées au modèle sont synthétiques par défaut. Pour utiliser les vrais cours et les vraies actualités, ajoutez `MARKETGPT_MARKET_DATA=yahoo` et `MARKETGPT_NEWS=guardian` après avoir lancé la collecte du [guide des données](../../docs/donnees.md).
+
+## Utiliser un GPU gratuit (Colab ou Kaggle)
+
+Le notebook [qwen-colab.ipynb](../../notebooks/qwen-colab.ipynb) installe Ollama et `qwen3:8b` sur un GPU T4 gratuit. Il ouvre ensuite un tunnel HTTPS Cloudflare. MarketGPT reste sur votre machine et envoie ses requêtes au modèle par ce tunnel.
+
+1. Ouvrir le notebook dans [Colab](https://colab.research.google.com) (*Fichier → Importer un notebook*) et choisir *Exécution → Modifier le type d'exécution → GPU T4*.
+2. Exécuter toutes les cellules (3 à 5 minutes). La cellule « Tunnel » affiche l'adresse du modèle.
+3. Sur votre machine, définir `OLLAMA_HOST` avec cette adresse, puis lancer l'application comme d'habitude :
+   ```powershell
+   $env:OLLAMA_HOST = "https://xxxx.trycloudflare.com"; $env:MARKETGPT_LLM = "ollama"
+   npm run dev:app -w apps/web
+   ```
+
+L'adresse est publique et sans mot de passe : ne la partagez pas. Elle change à chaque redémarrage de la session. Colab gratuit coupe la session après une période d'inactivité : relancez alors les cellules 3 à 6. Ce montage sert à la démo et aux essais de prompts. La comparaison scientifique passe par Transformers et PEFT, voir le [guide d'entraînement](../../docs/financial-sft.md).
+
 ## Utiliser le serveur GPU au lieu de sa machine
 
 Ollama tourne sur `srv-fisati`, lancé sur la M40 avec `CUDA_VISIBLE_DEVICES=2 ollama serve`. Chacun ouvre un tunnel, garde `MARKETGPT_LLM=ollama` et n'installe rien :
@@ -76,7 +94,9 @@ ssh -N -L 11434:localhost:11434 <utilisateur>@172.27.129.20
 | `OLLAMA_HOST` | `http://localhost:11434` | Adresse du serveur Ollama |
 | `MARKETGPT_LLM_MODEL` | `qwen3:8b` | Modèle à utiliser |
 | `MARKETGPT_NUM_CTX` | `16384` | Taille du contexte, en tokens |
-| `MARKETGPT_LLM_TIMEOUT` | `120` | Délai maximal d'une réponse, en secondes |
+| `MARKETGPT_LLM_TIMEOUT` | `120` | Délai maximal d'une réponse, en secondes. Mettre `600` sur CPU |
+| `MARKETGPT_MARKET_DATA` | suit `MARKETGPT_MOCK` | `yahoo` : vrais cours SPY ([guide des données](../../docs/donnees.md)) |
+| `MARKETGPT_NEWS` | suit `MARKETGPT_MOCK` | `guardian` : vraies actualités ([guide des données](../../docs/donnees.md)) |
 
 ## Erreurs fréquentes
 
@@ -84,7 +104,7 @@ ssh -N -L 11434:localhost:11434 <utilisateur>@172.27.129.20
 | --- | --- | --- |
 | `Ollama injoignable à …` | Ollama ne tourne pas, ou le tunnel est fermé | `ollama serve`, ou rouvrir le tunnel |
 | `Modèle 'qwen3:8b' absent …` | Modèle pas téléchargé sur ce serveur | `ollama pull qwen3:8b` |
-| Délai dépassé | Machine trop lente (CPU) | `MARKETGPT_LLM_MODEL=qwen3:4b`, ou passer par le serveur |
+| Délai dépassé | Machine trop lente (CPU) | `MARKETGPT_LLM_TIMEOUT=600`, `MARKETGPT_LLM_MODEL=qwen3:4b`, ou passer par Colab ou le serveur |
 
 ## Tests
 

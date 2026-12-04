@@ -6,7 +6,7 @@
 
 Le socle est la PR #2 fusionnée à 08fa0ee. Le replay utilise ses phases décision, exécution et clôture, son calendrier XNYS, ses contrôles d'exposition et son portefeuille passif. Les variantes spécialisées passent par Transformers et PEFT. Le client Ollama de Xayma et les contrats de Sunraku restent disponibles. La branche de Macéo expose un normaliseur Finnhub. Thomas fournit les cours et les indicateurs. Les prédictions issues du dépôt Blind Replay à 3a823da restent désactivées en l'absence d'artefacts dont le prétraitement, la période d'ajustement et la cible sont vérifiés.
 
-La machine de livraison ne dispose d'aucun GPU CUDA ni archive SPY vérifiée. Aucune mesure de performance du Qwen 8B ou du marché n'est livrée. Une exécution CPU de deux étapes sur un modèle Qwen3 minuscule initialisé aléatoirement avec le tokenizer épinglé a exercé masquage, entraînement LoRA, validation et écriture de checkpoint. Ce contrôle logiciel ne donne aucune estimation des performances du 8B.
+La machine de livraison ne dispose d'aucun GPU CUDA. L'archive SPY se construit localement avec le [guide des données](donnees.md) : cours Yahoo et actualités du Guardian notées par FinBERT, avec leur fichier de reçus. Aucune mesure de performance du Qwen 8B ou du marché n'est livrée. Une exécution CPU de deux étapes sur un modèle Qwen3 minuscule initialisé aléatoirement avec le tokenizer épinglé a exercé masquage, entraînement LoRA, validation et écriture de checkpoint. Ce contrôle logiciel ne donne aucune estimation des performances du 8B.
 
 ## Installation sur le GPU académique
 
@@ -35,9 +35,9 @@ Chaque profil utilise un répertoire de sortie distinct. Vérifier le fit avec l
 
 ## Sources et étiquettes
 
-Le format Tape du [guide du laboratoire](trading-lab.md) exige SPY, des barres brutes consécutives, des cours d'ouverture et de clôture et des temps de disponibilité avec fuseau. Vérifier les versions réellement disponibles et l'absence de split. Pour les deux portefeuilles, les dividendes sont exclus. Le simulateur est local et virtuel.
+Le [guide des données](donnees.md) produit l'archive (`data/archive/spy-point-in-time.json`) et ses reçus (`data/archive/first-seen.json`). Le format Tape du [guide du laboratoire](trading-lab.md) exige SPY, des barres brutes consécutives, des cours d'ouverture et de clôture et des temps de disponibilité avec fuseau. Vérifier les versions réellement disponibles et l'absence de split. Pour les deux portefeuilles, les dividendes sont exclus. Le simulateur est local et virtuel.
 
-**Actualités.** Convertir les NewsItem/ScoredNews archivés avec marketgpt_eval.tape.archive_article. Le normaliseur de feat/news initialise available_at à published_at. Fournir en plus un fichier JSON qui associe le digest de chaque version exacte de l'article à sa première observation attestée (ISO avec fuseau). La clé est digest(article.model_dump(mode="json")), après conversion en Article. L'horodatage doit couvrir aussi le résumé et le score effectivement disponibles. Sans ce fichier, les prompts spécialisés omettent les articles. La voie équipe du dashboard conserve les sources de démonstration étiquetées. Les poids préentraînés peuvent avoir mémorisé des textes antérieurs.
+**Actualités.** `python -m marketgpt_news.collect merge` ajoute les articles du Guardian à l'archive et écrit le fichier de reçus. Le reçu d'un article est la dernière date de publication déclarée par l'éditeur ; les live blogs ne comptent qu'à 23:59:59. Pour une autre source, convertir les NewsItem/ScoredNews archivés avec marketgpt_eval.tape.archive_article. Le normaliseur de feat/news initialise available_at à published_at. Il faut alors fournir un fichier JSON qui associe le digest de chaque version exacte de l'article à sa première observation attestée (ISO avec fuseau). La clé est digest(article.model_dump(mode="json")), après conversion en Article. L'horodatage doit couvrir aussi le résumé et le score effectivement disponibles. Sans ce fichier, les prompts spécialisés omettent les articles. La voie équipe du dashboard conserve les sources de démonstration étiquetées. Les poids préentraînés peuvent avoir mémorisé des textes antérieurs.
 
 **Exemple supervisé.** Chaque ligne contient session, snapshot_id, context et label. Le contexte compact décrit SPY, rendement sur six clôtures au maximum, volatilité journalière, nouvelles attestées, prévisions approuvées, liquidités, valeur et exposition. La date du marché et les cours futurs sont absents du texte d'entraînement. Les trois expositions pédagogiques tournantes (0, 50, 100 %) enseignent le sens de BUY, SELL et HOLD. La distribution de ces états est construite. La distribution des observations dépend de la période et du sous-échantillonnage temporel.
 
@@ -47,8 +47,8 @@ La politique déterministe versionnée donne un exemple de comportement explicab
 
 ```bash
 P=.venv/bin/python
-$P -m marketgpt_eval.training.data --protocol configs/training/protocol.json --output data/training/pilot
-# Si les reçus existent, ajouter --receipts /absolute/path/first-seen.json à la génération.
+export MARKETGPT_ARCHIVE="$PWD/data/archive/spy-point-in-time.json"
+$P -m marketgpt_eval.training.data --protocol configs/training/protocol.json --output data/training/pilot   --receipts "$PWD/data/archive/first-seen.json"   # sans reçus, les articles sont omis
 $P -m marketgpt_eval.training.validate data/training/pilot
 ```
 

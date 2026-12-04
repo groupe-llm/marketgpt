@@ -48,7 +48,10 @@ async function post<T>(path: string, question: string): Promise<T> {
   }
   const result = await res.json()
   if (result.kind === 'decision' && res.headers.has('X-MarketGPT-Data')) {
-    const data = res.headers.get('X-MarketGPT-Data') === 'fixture' ? 'Données synthétiques' : 'Données fournisseur'
+    const data = {
+      fixture: 'Données synthétiques',
+      prices: 'Cours réels · actualités synthétiques',
+    }[res.headers.get('X-MarketGPT-Data') ?? ''] ?? 'Données fournisseur'
     const inference = res.headers.get('X-MarketGPT-Inference') === 'fake' ? 'règles de démonstration' : 'inférence LLM'
     result.decision.displaySource = data + ' · ' + inference
   }

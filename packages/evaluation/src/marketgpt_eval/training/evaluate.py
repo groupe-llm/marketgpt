@@ -103,7 +103,7 @@ def evaluate(output, baseline=False):
         scores["count"] = len(group)
         summary[v] = scores
     save(output / "fixed-summary.json", summary)
-    with (output / "fixed.csv").open("w", newline="") as f:
+    with (output / "fixed.csv").open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(
             f,
             fieldnames=["day", "variant", "observed", "direction", "schema", "latency_s", "error"],

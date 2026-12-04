@@ -20,13 +20,15 @@ POLICY = "trend-risk-imitation-v1"
 
 
 def read(path):
-    return json.loads(Path(path).read_text())
+    return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
 def save(path, value):
     path = Path(path)
     temp = path.with_suffix(".tmp")
-    temp.write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False))
+    temp.write_text(
+        json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8"
+    )
     temp.replace(path)
 
 
