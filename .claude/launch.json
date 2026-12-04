@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "marketgpt",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:app", "-w", "apps/web"],
+      "port": 5173
+    }
+  ]
+}

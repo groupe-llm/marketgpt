@@ -13,15 +13,32 @@ export interface Decision {
   disclaimer: string
 }
 
+export const ACTION_LABELS: Record<Action, string> = {
+  buy: 'Acheter',
+  sell: 'Vendre',
+  hold: 'Conserver',
+}
+
 export async function ask(question: string): Promise<Decision> {
-  const res = await fetch('/api/ask', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question }),
-  })
+  let res: Response
+  try {
+    res = await fetch('/api/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question }),
+    })
+  } catch {
+    throw new Error("API injoignable. Lance « npm run dev:app -w apps/web » à la racine du repo.")
+  }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
-    throw new Error(body.detail ?? `Erreur HTTP ${res.status}`)
+    if (body.detail) throw new Error(body.detail)
+    // Sans "detail", c'est le proxy Vite qui répond : le backend ne tourne pas.
+    throw new Error(
+      res.status >= 500
+        ? "API injoignable. Lance « npm run dev:app -w apps/web » à la racine du repo."
+        : `Erreur HTTP ${res.status}`,
+    )
   }
   return res.json()
 }
