@@ -33,6 +33,7 @@ PROMPT_VERSION = "allocation-v1-" + digest(PROMPT)[:12]
 
 class Config(Model):
     kind: Literal["fixture", "archive"]
+    variant: Literal["original","specialized"] | None = None
     mode: Literal["historical", "forward"] = "historical"
     start: date
     end: date
@@ -100,7 +101,11 @@ def create(cfg: Config):
             feed.snapshot(day)
     elif times(days[1])[0] <= datetime.now(UTC):
         raise ValueError("First forward decision window has expired")
-    engine = (
+    from .training.runtime import identity as variant_identity
+
+    if cfg.variant and cfg.kind != "archive":
+        raise ValueError("Qwen variants require real archive data")
+    engine = variant_identity(cfg.variant) if cfg.variant else (
         {"model": "fixture-policy-v1"}
         if cfg.kind == "fixture"
         else identity(OllamaClient.from_env())
@@ -161,6 +166,9 @@ def get_run(db, run):
 
 
 def decision(snapshot, engine):
+    if "variant" in engine:
+        from .training.runtime import lab_allocation
+        return lab_allocation(snapshot,engine)
     exposure = snapshot["exposure"]
     if engine == {"model": "fixture-policy-v1"}:
         return Allocation(
