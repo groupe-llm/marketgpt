@@ -125,3 +125,61 @@ def synthesis(day: date, source: Literal["team", "archive", "fixture"] = "team")
     except (LLMUnavailableError, ValueError, TypeError, KeyError) as exc:
         raise HTTPException(503, "Synthèse Ollama indisponible") from exc
     return {"text": summary, "model": client.model, "cutoff": snapshot["cutoff"]}
+
+
+@router.get("/specialization")
+def specialization():
+    import os
+    from pathlib import Path
+
+    from marketgpt_eval.training.data import read
+    from marketgpt_eval.training.runtime import configuration
+
+    cfg = configuration()
+    summary = cfg.output / "summary.json"
+    folder = os.getenv("MARKETGPT_COMPARISON_DIR")
+
+    def artifact(name):
+        path = Path(folder) / name if folder else None
+        return read(path) if path and path.is_file() else None
+
+    return dict(
+        base=cfg.base,
+        revision=cfg.revision,
+        training=read(summary) if summary.exists() else None,
+        fixed=artifact("fixed-summary.json"),
+        portfolios=artifact("portfolio.json"),
+    )
+
+
+@router.post("/interpret")
+def interpret(day: date, model: Literal["original", "specialized", "both"] = "both"):
+    import time
+
+    from marketgpt_eval.training.data import inputs, read
+    from marketgpt_eval.training.runtime import VARIANTS, assess, configuration, identity, infer
+
+    try:
+        feed = tape("archive")
+        manifest = read(configuration().dataset / "manifest.json")
+        snap = feed.snapshot(
+            day, manifest["protocol"].get("approved_models", []), manifest["protocol"]["test"][0]
+        )
+        snap.update(exposure=0.5, portfolio={"cash": 5000}, equity=10000)
+        evidence = inputs(snap, manifest["receipts"])
+    except (OSError, ValueError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    answers = {}
+    for v in VARIANTS if model == "both" else (model,):
+        started = time.monotonic()
+        try:
+            raw = infer(evidence, v)
+            answers[v] = dict(
+                identity=identity(v),
+                response=raw,
+                checks=assess(raw, evidence),
+                latency_s=time.monotonic() - started,
+            )
+        except (ImportError, RuntimeError, ValueError, OSError) as exc:
+            answers[v] = {"unavailable": str(exc)}
+    return dict(cutoff=snap["cutoff"], evidence=evidence, answers=answers)

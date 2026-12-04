@@ -33,7 +33,7 @@ PROMPT_VERSION = "allocation-v1-" + digest(PROMPT)[:12]
 
 class Config(Model):
     kind: Literal["fixture", "archive"]
-    variant: Literal["original","specialized"] | None = None
+    variant: Literal["original", "specialized"] | None = None
     mode: Literal["historical", "forward"] = "historical"
     start: date
     end: date
@@ -105,10 +105,14 @@ def create(cfg: Config):
 
     if cfg.variant and cfg.kind != "archive":
         raise ValueError("Qwen variants require real archive data")
-    engine = variant_identity(cfg.variant) if cfg.variant else (
-        {"model": "fixture-policy-v1"}
-        if cfg.kind == "fixture"
-        else identity(OllamaClient.from_env())
+    engine = (
+        variant_identity(cfg.variant)
+        if cfg.variant
+        else (
+            {"model": "fixture-policy-v1"}
+            if cfg.kind == "fixture"
+            else identity(OllamaClient.from_env())
+        )
     )
     raw = feed.model_dump(mode="json")
     revision = subprocess.run(
@@ -168,7 +172,8 @@ def get_run(db, run):
 def decision(snapshot, engine):
     if "variant" in engine:
         from .training.runtime import lab_allocation
-        return lab_allocation(snapshot,engine)
+
+        return lab_allocation(snapshot, engine)
     exposure = snapshot["exposure"]
     if engine == {"model": "fixture-policy-v1"}:
         return Allocation(
@@ -327,7 +332,7 @@ def step(run):
 def advance(run):
     try:
         return step(run)
-    except (ValueError, RuntimeError, OSError) as exc:
+    except (ImportError, ValueError, RuntimeError, OSError) as exc:
         with database() as db:
             db.execute(
                 "UPDATE runs SET status='failed',error=? WHERE id=? AND status='running'",

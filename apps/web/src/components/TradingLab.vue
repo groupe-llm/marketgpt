@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ModelComparison from "./ModelComparison.vue"
 import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import {
   research,
@@ -152,6 +153,7 @@ async function play() {
         </select></label
       >
     </header>
+<ModelComparison lab/>
     <details :open="!history.length">
       <summary>Configurer une expérience</summary>
       <form class="filters" @submit.prevent="command('start')">
