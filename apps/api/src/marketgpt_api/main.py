@@ -11,9 +11,11 @@ from typing import TypeVar
 
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
-from marketgpt_contracts import ChatReply, Decision, DecisionReply, MessageReply, use_mock
+from marketgpt_contracts import ChatReply, Decision, DecisionReply, MessageReply
 from marketgpt_decision import DecisionParseError
 from marketgpt_llm import LLMUnavailableError, answer, reply
+from marketgpt_market_data import uses_real_prices
+from marketgpt_news import uses_real_news
 from pydantic import BaseModel
 
 from .research import router
@@ -61,6 +63,9 @@ def ask(req: AskRequest) -> Decision:
 @app.post("/api/chat", response_model=ChatReply)
 def chat(req: AskRequest, response: Response) -> DecisionReply | MessageReply:
     """Une décision, ou un message quand la question n'appelle pas de décision."""
-    response.headers["X-MarketGPT-Data"] = "fixture" if use_mock() else "provider"
+    prices, news = uses_real_prices(), uses_real_news()
+    response.headers["X-MarketGPT-Data"] = (
+        "provider" if prices and news else "prices" if prices else "fixture"
+    )
     response.headers["X-MarketGPT-Inference"] = os.getenv("MARKETGPT_LLM", "fake")
     return _run(reply, req.question)
