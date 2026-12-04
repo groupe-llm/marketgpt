@@ -1,10 +1,11 @@
 """A versioned, local point-in-time feed. Only observations enter the model payload."""
+
 from __future__ import annotations
 
 import hashlib
 import json
 import os
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -16,7 +17,9 @@ from .portfolio import Model
 
 
 def digest(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
 
 
 @lru_cache
@@ -85,12 +88,23 @@ class Tape(Model):
         history = [b for b in self.bars if b.session <= day and b.available_at <= cutoff][-60:]
         if not history or history[-1].session != day:
             raise ValueError("Session close unavailable at decision cutoff")
-        news = [n for n in self.news if cutoff-timedelta(days=7) <= n.published_at
-                and n.available_at <= cutoff]
-        return dict(instrument=self.symbol, cutoff=cutoff.isoformat(), source=self.source,
-                    version=self.version, kind=self.kind, history=[b.model_dump(mode="json") for b in history],
-                    news=[n.model_dump(mode="json") for n in sorted(news,key=lambda n:n.published_at)[-10:]],
-                    predictions=[])
+        news = [
+            n
+            for n in self.news
+            if cutoff - timedelta(days=7) <= n.published_at and n.available_at <= cutoff
+        ]
+        return dict(
+            instrument=self.symbol,
+            cutoff=cutoff.isoformat(),
+            source=self.source,
+            version=self.version,
+            kind=self.kind,
+            history=[b.model_dump(mode="json") for b in history],
+            news=[
+                n.model_dump(mode="json") for n in sorted(news, key=lambda n: n.published_at)[-10:]
+            ],
+            predictions=[],
+        )
 
 
 def tape(kind):
@@ -102,8 +116,21 @@ def tape(kind):
         if feed.kind != "archive":
             raise ValueError("Scientific runs require archive data")
         return feed
-    days = sessions(date(2025,6,2), date(2025,6,13))
-    bars = [Bar(session=d,open=100+i,close=100+i+(1 if i%2 else -0.5),available_at=times(d)[1])
-            for i,d in enumerate(days)]
-    return Tape(symbol="SPY",kind="fixture",methodology="raw-price-return-no-splits",
-                source="Série pédagogique synthétique",version="fixture-1",bars=bars)
+    days = sessions(date(2025, 6, 2), date(2025, 6, 13))
+    bars = [
+        Bar(
+            session=d,
+            open=100 + i,
+            close=100 + i + (1 if i % 2 else -0.5),
+            available_at=times(d)[1],
+        )
+        for i, d in enumerate(days)
+    ]
+    return Tape(
+        symbol="SPY",
+        kind="fixture",
+        methodology="raw-price-return-no-splits",
+        source="Série pédagogique synthétique",
+        version="fixture-1",
+        bars=bars,
+    )

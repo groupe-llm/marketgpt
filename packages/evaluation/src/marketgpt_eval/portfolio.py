@@ -1,13 +1,13 @@
 """Fractional long-only SPY portfolio, valued in USD."""
+
 from __future__ import annotations
 
 from math import isclose, sqrt
 from statistics import mean, stdev
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
-
 from marketgpt_contracts import Action
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Model(BaseModel):
@@ -66,13 +66,20 @@ class Account(Model):
             basis = (self.basis * self.shares + quantity * price + fee) / shares
         else:
             realized += -quantity * (price - basis) - fee
-        result = Account(cash=max(0, cash), shares=shares, basis=basis if shares else 0,
-                         realized=realized, fees=self.fees + fee,
-                         slippage=self.slippage + abs(quantity * (price - opening)),
-                         traded=self.traded + abs(quantity * price))
+        result = Account(
+            cash=max(0, cash),
+            shares=shares,
+            basis=basis if shares else 0,
+            realized=realized,
+            fees=self.fees + fee,
+            slippage=self.slippage + abs(quantity * (price - opening)),
+            traded=self.traded + abs(quantity * price),
+        )
         if not isclose(result.equity(opening), eq - abs(quantity) * impact, abs_tol=1e-8):
             raise ArithmeticError("Fill reconciliation failed")
-        return result, dict(quantity=quantity, price=price, fee=fee, slippage=abs(quantity*(price-opening)))
+        return result, dict(
+            quantity=quantity, price=price, fee=fee, slippage=abs(quantity * (price - opening))
+        )
 
 
 def metrics(initial, rows):
@@ -87,10 +94,20 @@ def metrics(initial, rows):
     benchmark = last.get("benchmark", initial) / initial - 1
     total = values[-1] / initial - 1
     sigma = stdev(returns) if len(returns) >= 20 else None
-    return dict(initial=initial, final=values[-1], total_return=total, benchmark_return=benchmark,
-                excess=total-benchmark, max_drawdown=min(drawdowns, default=0), drawdowns=drawdowns,
-                returns=returns, volatility=sigma * sqrt(252) if sigma is not None else None,
-                sharpe=mean(returns)*sqrt(252)/sigma if sigma else None, sessions=len(rows),
-                accuracy=mean(r["correct"] for r in rows) if rows else None,
-                turnover=last.get("account", {}).get("traded",0)/mean(values),
-                fees=last.get("account", {}).get("fees",0), slippage=last.get("account",{}).get("slippage",0))
+    return dict(
+        initial=initial,
+        final=values[-1],
+        total_return=total,
+        benchmark_return=benchmark,
+        excess=total - benchmark,
+        max_drawdown=min(drawdowns, default=0),
+        drawdowns=drawdowns,
+        returns=returns,
+        volatility=sigma * sqrt(252) if sigma is not None else None,
+        sharpe=mean(returns) * sqrt(252) / sigma if sigma else None,
+        sessions=len(rows),
+        accuracy=mean(r["correct"] for r in rows) if rows else None,
+        turnover=last.get("account", {}).get("traded", 0) / mean(values),
+        fees=last.get("account", {}).get("fees", 0),
+        slippage=last.get("account", {}).get("slippage", 0),
+    )

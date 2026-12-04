@@ -15,7 +15,10 @@ from marketgpt_decision import DecisionParseError
 from marketgpt_llm import LLMUnavailableError, answer, reply
 from pydantic import BaseModel
 
+from .research import router
+
 app = FastAPI(title="MarketGPT API", version="0.1.0")
+app.include_router(router)
 
 app.add_middleware(
     CORSMiddleware,
