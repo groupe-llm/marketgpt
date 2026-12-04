@@ -95,8 +95,8 @@ def identity(client):
     raise ValueError("Model tag or digest missing from Ollama")
 
 
-def create(cfg: Config):
-    feed = tape(cfg.kind)
+def create(cfg: Config, *, frozen_feed: Tape | None = None):
+    feed = frozen_feed if frozen_feed is not None else tape(cfg.kind)
     days = sessions(cfg.start, cfg.end)
     if len(days) < 2:
         raise ValueError("At least two XNYS sessions required")

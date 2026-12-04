@@ -140,7 +140,8 @@ def evaluate(output, baseline=False):
     for v in variants:
         if v not in ids:
             ids[v] = lab.create(
-                lab.Config(kind="archive", variant=v, start=rows[0]["session"], end=actual.session)
+                lab.Config(kind="archive", variant=v, start=rows[0]["session"], end=actual.session),
+                frozen_feed=feed,
             )
             save(path, ids)
     while True:

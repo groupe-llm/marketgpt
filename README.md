@@ -83,3 +83,7 @@ npm run dev:api -w apps/web                            # API seule → http://lo
 Le laboratoire conserve chaque décision, son contexte horodaté, son exécution à l'ouverture suivante et la valeur du portefeuille SPY. Le mode pédagogique est disponible sans clé. Le guide décrit la démonstration, l'archive réelle, les hypothèses scientifiques et le scheduler prospectif.
 
 [Guide de soutenance et d'exploitation](docs/trading-lab.md)
+
+## Spécialisation de Qwen3-8B
+
+Le cycle supervisé, les profils GPU, le protocole temporel et le parcours de soutenance figurent dans le [guide du fine-tuning](docs/financial-sft.md). Le chat Ollama et les anciennes expériences fonctionnent indépendamment de la pile GPU.
