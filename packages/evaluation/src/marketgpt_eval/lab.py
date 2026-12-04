@@ -31,6 +31,14 @@ PROMPT = (
 PROMPT_VERSION = "allocation-v1-" + digest(PROMPT)[:12]
 
 
+def prompt_version(engine):
+    if "variant" in engine:
+        from .training.data import PROMPT as financial_prompt
+
+        return "financial-sft-" + digest(financial_prompt)[:12]
+    return PROMPT_VERSION
+
+
 class Config(Model):
     kind: Literal["fixture", "archive"]
     variant: Literal["original", "specialized"] | None = None
@@ -121,7 +129,7 @@ def create(cfg: Config):
     manifest = dict(
         engine=engine,
         approved_models=approved_models(),
-        prompt=PROMPT_VERSION,
+        prompt=prompt_version(engine),
         code=revision.stdout.strip() or "unknown",
         data_sha=digest(raw),
         version=feed.version,
@@ -210,7 +218,7 @@ def step(run):
         cfg = Config.model_validate_json(row["config"])
         days = json.loads(row["days"])
         manifest = json.loads(row["manifest"])
-        if manifest["prompt"] != PROMPT_VERSION:
+        if manifest["prompt"] != prompt_version(manifest["engine"]):
             raise ValueError("Frozen prompt changed; resume using the original code revision")
         index = db.execute(
             "SELECT count(*) FROM events WHERE run=? AND phase='outcome'", (run,)
@@ -240,6 +248,10 @@ def step(run):
                 exposure=account.shares * price / equity,
                 target_session=following,
             )
+            if cfg.variant:
+                from .training.runtime import model_context
+
+                snap["model_input"] = model_context(snap)
             started = time.monotonic()
             output = decision(snap, manifest["engine"])
             output.validate_exposure(snap["exposure"])
@@ -256,7 +268,7 @@ def step(run):
                     snapshot_id=digest(snap),
                     allocation=output.model_dump(mode="json"),
                     model=manifest["engine"],
-                    prompt=PROMPT_VERSION,
+                    prompt=manifest["prompt"],
                     recorded=recorded.isoformat(),
                     latency_s=time.monotonic() - started,
                 ),

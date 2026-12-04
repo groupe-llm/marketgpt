@@ -3,6 +3,7 @@
 import argparse
 import csv
 import os
+import random
 import subprocess
 import time
 from pathlib import Path
@@ -110,6 +111,24 @@ def evaluate(output, baseline=False):
         )
         writer.writeheader()
         writer.writerows(records)
+    rng = random.Random(42)
+    review_days = sorted({r["day"] for r in records})
+    rng.shuffle(review_days)
+    sample = [r for r in records if r["day"] in review_days[:20]]
+    rng.shuffle(sample)
+    save(
+        output / "review-blind.json",
+        [
+            dict(
+                id=i, context=r["context"], response=r.get("raw"), error=r.get("error"), scores=None
+            )
+            for i, r in enumerate(sample)
+        ],
+    )
+    save(
+        output / "review-key.json",
+        [dict(id=i, variant=r["variant"], day=r["day"]) for i, r in enumerate(sample)],
+    )
     if baseline:
         return
     os.environ["MARKETGPT_LAB_DB"] = str(output.resolve() / "paired.sqlite3")
@@ -127,7 +146,7 @@ def evaluate(output, baseline=False):
     while True:
         reports = {v: lab.inspect(ids[v]) for v in variants}
         save(output / "portfolio.json", reports)
-        if any(r["status"] == "failed" for r in reports.values()):
+        if any(r["status"] not in ("running", "completed") for r in reports.values()):
             raise ValueError(
                 "Paired replay stopped; inspect portfolio.json for the failed decision"
             )

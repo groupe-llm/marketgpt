@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { defineAsyncComponent, computed, onMounted, ref, watch } from 'vue'
 import { research, usd, pct, type Run } from '../research'
-import ResearchChart from './ResearchChart.vue'
+const ResearchChart = defineAsyncComponent(() => import('./ResearchChart.vue'))
 const props = defineProps<{ lab?: boolean; day?: string }>()
 const date = ref(props.day ?? ''),
   model = ref('both'),

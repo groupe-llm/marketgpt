@@ -21,3 +21,23 @@ def test_api_flow(monkeypatch, tmp_path):
     assert report["status"] == "completed"
     assert client.post(url + "/runs/" + run + "/resume").status_code == 409
     assert len(client.get(url + "/runs").json()) == 1
+
+
+def test_specialization_absent_artifacts(monkeypatch, tmp_path):
+    import json
+    from pathlib import Path
+
+    config = json.loads(Path("configs/training/standard.json").read_text())
+    cfg = tmp_path / "settings.json"
+    cfg.write_text(
+        json.dumps(
+            {**config, "dataset": str(tmp_path / "data"), "output": str(tmp_path / "weights")}
+        )
+    )
+    monkeypatch.setenv("MARKETGPT_TRAIN_CONFIG", str(cfg))
+    monkeypatch.delenv("MARKETGPT_COMPARISON_DIR", raising=False)
+    monkeypatch.delenv("MARKETGPT_ARCHIVE", raising=False)
+    client = TestClient(app)
+    info = client.get("/api/research/specialization")
+    assert info.status_code == 200 and info.json()["training"] is None
+    assert client.post("/api/research/interpret?day=2025-06-02").status_code == 422

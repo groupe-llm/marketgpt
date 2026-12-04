@@ -94,12 +94,16 @@ def infer(context, variant):
         return tokenizer.decode(result[0, len(ids) :], skip_special_tokens=True).strip()
 
 
+def model_context(snapshot):
+    manifest = read(configuration().dataset / "manifest.json")
+    return inputs(snapshot, manifest["receipts"])
+
+
 def lab_allocation(snapshot, engine):
     variant = engine["variant"]
     if engine != identity(variant):
         raise ValueError("Frozen model changed")
-    manifest = read(configuration().dataset / "manifest.json")
-    context = inputs(snapshot, manifest["receipts"])
+    context = snapshot["model_input"]
     return Allocation.model_validate_json(infer(context, variant))
 
 

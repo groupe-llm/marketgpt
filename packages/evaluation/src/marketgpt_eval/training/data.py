@@ -78,9 +78,19 @@ def reference(context):
     risks = ["Direction prochaine incertaine."]
     if conflict or signals["daily_volatility"] > 0.015:
         target = min(target, 0.5)
-        risks.append("Signaux contradictoires ou volatilité élevée.")
+        if conflict:
+            risks.append("Le sentiment ou une prévision contredit la variation observée.")
+        if signals["daily_volatility"] > 0.015:
+            risks.append(f"Volatilité journalière élevée ({signals['daily_volatility']:.2%}).")
     if not sentiment:
         risks.append("Sentiment indisponible.")
+    assessment = [f"Variation {move:.2%}."]
+    if sentiment:
+        assessment.append(f"Sentiment moyen des articles disponibles {mean(sentiment):+.2f}.")
+    for family in ("MLP", "Transformer"):
+        if family in signals:
+            assessment.append(f"{family} implique une variation de {signals[family]:+.2%}.")
+    assessment.append(f"La politique vise {target:.0%} d’exposition.")
     exposure = context["exposure"]
     action = "buy" if target > exposure else "sell" if target < exposure else "hold"
     return Allocation(
@@ -89,7 +99,7 @@ def reference(context):
         direction="up" if move > 0.005 else "down" if move < -0.005 else "flat",
         evidence=list(signals),
         risks=risks,
-        justification=f"Variation {move:.2%}. Cible de {target:.0%} d’exposition.",
+        justification=" ".join(assessment),
     ).model_dump(mode="json")
 
 
@@ -127,7 +137,10 @@ def generate(protocol, feed, receipts):
             )
         if not rows:
             raise ValueError(f"No eligible {name} rows")
-        splits[name] = rows
+        stride = protocol.get("train_stride", 1) if name == "train" else 1
+        if not isinstance(stride, int) or stride < 1:
+            raise ValueError("Invalid train_stride")
+        splits[name] = rows[::stride]
     return splits
 
 
@@ -136,6 +149,8 @@ def validate(rows):
     stats = {}
     for name, examples in rows.items():
         actions = Counter()
+        signatures = Counter()
+        regimes = Counter()
         lengths = []
         news = 0
         for row in examples:
@@ -147,10 +162,25 @@ def validate(rows):
             allocation = Allocation.model_validate(row["label"])
             allocation.validate_exposure(context["exposure"])
             actions[allocation.action.value] += 1
+            signals = context["signals"]
+            signatures[
+                (
+                    round(signals["price_return"], 2),
+                    round(signals["daily_volatility"], 2),
+                    context["exposure"],
+                    tuple(signals),
+                )
+            ] += 1
+            regimes[allocation.direction] += 1
             lengths.append([len(json.dumps(context)), len(allocation.model_dump_json())])
             news += any(k.startswith("news_") for k in context["signals"])
         stats[name] = dict(
-            count=len(examples), actions=actions, news_rows=news, character_lengths=lengths
+            count=len(examples),
+            near_duplicate_bins=sum(v > 1 for v in signatures.values()),
+            regimes=regimes,
+            actions=actions,
+            news_rows=news,
+            character_lengths=lengths,
         )
     return stats
 
