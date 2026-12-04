@@ -10,6 +10,7 @@ export interface Decision {
   confidence: number // 0..1
   justification: string
   key_factors: string[]
+  displaySource?: string // UI metadata from response headers, optional for saved conversations
   disclaimer: string
 }
 
@@ -45,7 +46,13 @@ async function post<T>(path: string, question: string): Promise<T> {
         : `Erreur HTTP ${res.status}`,
     )
   }
-  return res.json()
+  const result = await res.json()
+  if (result.kind === 'decision' && res.headers.has('X-MarketGPT-Data')) {
+    const data = res.headers.get('X-MarketGPT-Data') === 'fixture' ? 'Données synthétiques' : 'Données fournisseur'
+    const inference = res.headers.get('X-MarketGPT-Inference') === 'fake' ? 'règles de démonstration' : 'inférence LLM'
+    result.decision.displaySource = data + ' · ' + inference
+  }
+  return result
 }
 
 /** Toujours une décision (route d'origine). */
