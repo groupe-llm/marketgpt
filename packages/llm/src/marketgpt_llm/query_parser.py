@@ -12,8 +12,9 @@ Deux sources, dans cet ordre de priorité :
 Une date de décision ne peut pas être dans le futur : elle est ramenée à aujourd'hui.
 
 Le LLM classe aussi l'intention : demande de décision, actif non couvert, ou hors sujet
-(salutation, question sans rapport). Sans LLM, toute question est traitée comme une demande
-de décision, comme avant.
+(salutation, question sans rapport). Hors décision, il écrit une courte phrase qui réagit au
+message ; le pipeline y ajoute un texte fixe qui rappelle le périmètre. Sans LLM, toute
+question est traitée comme une demande de décision, comme avant.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from marketgpt_contracts import DEFAULT_HORIZON_DAYS, DEFAULT_TICKER, SUPPORTED_
 _ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 _FR = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b")
 _WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
-
+MAX_REACTION_CHARS = 150
 
 
 class Intent(StrEnum):
@@ -45,6 +46,7 @@ class Understanding:
 
     intent: Intent
     query: Query
+    reaction: str = ""  # phrase du LLM qui réagit au message, vide si absente ou rejetée
 
 
 QUERY_SCHEMA: dict[str, Any] = {
@@ -54,12 +56,13 @@ QUERY_SCHEMA: dict[str, Any] = {
         "ticker": {"type": "string", "enum": list(SUPPORTED_TICKERS)},
         "as_of": {"type": "string"},
         "horizon_days": {"type": "integer"},
+        "reponse": {"type": "string"},
     },
-    "required": ["intention", "ticker", "as_of", "horizon_days"],
+    "required": ["intention", "ticker", "as_of", "horizon_days", "reponse"],
 }
 
 EXTRACTION_PROMPT = """Tu lis un message adressé à un assistant d'aide à la décision sur un indice
-boursier, et tu en extrais quatre champs.
+boursier, et tu en extrais cinq champs.
 Date du jour : {today} ({weekday}).
 
 - intention :
@@ -77,8 +80,14 @@ Date du jour : {today} ({weekday}).
   alors la date du jour. Sans aucune date dans la question, renvoie "".
 - horizon_days : horizon en jours de bourse. « demain » donne 1, « une semaine » 5,
   « un mois » 20. Sans précision, renvoie 0.
+- reponse : si l'intention est « decision », renvoie "". Sinon, une seule phrase courte en
+  français, en tutoyant, qui réagit au message : rendre une salutation, accueillir un
+  remerciement, ou dire ce que tu ne peux pas traiter (« Je ne couvre pas encore Tesla. »).
+  Ne réponds jamais à la question elle-même et ne donne aucune information de marché.
+  La présentation de l'assistant et un exemple de question seront ajoutés après ta phrase :
+  ne les écris pas.
 
-Réponds uniquement par un objet JSON contenant ces quatre champs."""
+Réponds uniquement par un objet JSON contenant ces cinq champs."""
 
 
 def understand(question: str, today: date | None = None, llm: Any = None) -> Understanding:
@@ -92,7 +101,7 @@ def understand(question: str, today: date | None = None, llm: Any = None) -> Und
         as_of=min(as_of, today),
         horizon_days=fields.get("horizon_days") or _rule_horizon(question),
     )
-    return Understanding(fields.get("intent", Intent.DECISION), query)
+    return Understanding(fields.get("intent", Intent.DECISION), query, fields.get("reaction", ""))
 
 
 def parse_query(question: str, today: date | None = None, llm: Any = None) -> Query:
@@ -126,7 +135,19 @@ def _llm_fields(question: str, today: date, llm: Any) -> dict[str, Any]:
     horizon = data.get("horizon_days")
     if isinstance(horizon, int) and not isinstance(horizon, bool) and 1 <= horizon <= 30:
         fields["horizon_days"] = horizon
+    if reaction := _reaction(data.get("reponse")):
+        fields["reaction"] = reaction
     return fields
+
+
+def _reaction(text: Any) -> str:
+    """Phrase du LLM, ramenée sur une ligne ; vide si elle manque ou dépasse la limite."""
+    if not isinstance(text, str):
+        return ""
+    text = " ".join(text.split())
+    if not text or len(text) > MAX_REACTION_CHARS:
+        return ""
+    return text if text[-1] in ".!?…" else text + "."
 
 
 def _explicit_date(question: str) -> date | None:

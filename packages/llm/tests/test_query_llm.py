@@ -5,7 +5,7 @@ from datetime import date
 
 from marketgpt_contracts import Action, DecisionReply, MessageReply
 from marketgpt_llm import FakeLLM, Intent, answer, parse_query, reply, understand
-from marketgpt_llm.query_parser import QUERY_SCHEMA
+from marketgpt_llm.query_parser import MAX_REACTION_CHARS, QUERY_SCHEMA
 
 TODAY = date(2026, 12, 4)  # un vendredi
 OFF_TOPIC = {"intention": "hors_sujet", "ticker": "SPY", "as_of": "", "horizon_days": 0}
@@ -123,6 +123,32 @@ def test_missing_or_unknown_intent_means_decision():
 def test_without_structured_llm_everything_is_a_decision():
     assert understand("Hello", TODAY, llm=FakeLLM()).intent is Intent.DECISION
     assert isinstance(reply("Hello", today=TODAY, llm=FakeLLM()), DecisionReply)
+
+
+def test_the_llm_sentence_opens_the_message():
+    llm = StructuredLLM({**OFF_TOPIC, "reponse": "Je ne peux pas te renseigner sur la météo"})
+    out = reply("Quel temps fait-il ?", today=TODAY, llm=llm)
+    assert out.text.startswith("Je ne peux pas te renseigner sur la météo. Je suis un assistant")
+    assert "SPY au" in out.text
+
+
+def test_unusable_sentences_fall_back_to_the_fixed_text():
+    fixed = reply("Hello", today=TODAY, llm=StructuredLLM(OFF_TOPIC)).text
+    assert fixed.startswith("Bonjour ! Je suis")
+    for sentence in ("", "   ", 42, None, "x" * (MAX_REACTION_CHARS + 1)):
+        llm = StructuredLLM({**OFF_TOPIC, "reponse": sentence})
+        assert reply("Hello", today=TODAY, llm=llm).text == fixed
+
+
+def test_sentence_is_kept_on_one_line():
+    llm = StructuredLLM({**OFF_TOPIC, "reponse": "Avec plaisir !\n\n  Bonne soirée"})
+    assert understand("Merci !", TODAY, llm=llm).reaction == "Avec plaisir ! Bonne soirée."
+
+
+def test_sentence_is_ignored_for_market_questions():
+    fields = {"intention": "decision", "ticker": "SPY", "as_of": "", "horizon_days": 1}
+    out = reply("Et demain ?", today=TODAY, llm=StructuredLLM({**fields, "reponse": "Salut"}))
+    assert isinstance(out, DecisionReply)
 
 
 def test_answer_still_always_decides():

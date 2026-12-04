@@ -29,6 +29,8 @@ Trois intentions possibles :
 | `hors_perimetre` | « Et Tesla ? » | message : seul le S&P 500 est couvert |
 | `hors_sujet` | « Hello » | message de présentation avec un exemple |
 
+Un message a deux parties. La première est une phrase écrite par le modèle, dans le même appel que l'intention, qui réagit au message (« Je ne couvre pas encore Tesla. », « Avec plaisir ! »). La seconde est un texte fixe du code qui rappelle le périmètre et donne un exemple de question. La phrase du modèle est ramenée sur une ligne et limitée à 150 caractères. Si elle manque ou dépasse, elle est remplacée par « Bonjour ! » (hors sujet) ou rien (hors périmètre).
+
 `reply()` renvoie un `ChatReply` (contrat partagé) : soit `{"kind": "decision", "decision": {...}}`, soit `{"kind": "message", "text": "..."}`. L'API l'expose sur `POST /api/chat`, utilisé par le chat web. `answer()` et `POST /api/ask` décident toujours, pour l'évaluation et les scripts.
 
 Avec `FakeLLM`, tout est traité comme une demande de décision : la détection d'intention demande le vrai modèle.

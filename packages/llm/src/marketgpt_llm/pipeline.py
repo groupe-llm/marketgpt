@@ -28,14 +28,16 @@ from marketgpt_market_data import get_market_data
 from marketgpt_news import get_news
 
 from .clients import get_client
-from .query_parser import Intent, understand
+from .query_parser import Intent, Understanding, understand
 
 _EXAMPLE = "« SPY au 12 juin 2025, j'achète ou je vends ? »"
 _COVERED = " et ".join(SUPPORTED_TICKERS)
 
+# Partie fixe du message : elle suit la phrase écrite par le LLM et garantit que l'utilisateur
+# sait toujours ce que l'outil couvre et comment poser sa question.
 MESSAGES: dict[Intent, str] = {
     Intent.OFF_TOPIC: (
-        f"Bonjour ! Je suis un assistant d'aide à la décision sur le S&P 500 ({_COVERED}). "
+        f"Je suis un assistant d'aide à la décision sur le S&P 500 ({_COVERED}). "
         f"Donne-moi une date et je te propose une position argumentée, par exemple : {_EXAMPLE}"
     ),
     Intent.OUT_OF_SCOPE: (
@@ -43,6 +45,15 @@ MESSAGES: dict[Intent, str] = {
         f"Tu peux reformuler ta question sur cet indice, par exemple : {_EXAMPLE}"
     ),
 }
+
+# Utilisée quand le LLM n'a pas écrit de phrase exploitable.
+DEFAULT_REACTIONS: dict[Intent, str] = {Intent.OFF_TOPIC: "Bonjour !", Intent.OUT_OF_SCOPE: ""}
+
+
+def message_for(understood: Understanding) -> str:
+    """Phrase du LLM (ou phrase par défaut) suivie de la partie fixe."""
+    reaction = understood.reaction or DEFAULT_REACTIONS[understood.intent]
+    return f"{reaction} {MESSAGES[understood.intent]}".strip()
 
 
 def decide(
@@ -69,7 +80,7 @@ def reply(question: str, *, today: date | None = None, **kwargs) -> DecisionRepl
     llm = kwargs.pop("llm", None) or get_client()
     understood = understand(question, today, llm=llm)
     if understood.intent is not Intent.DECISION:
-        return MessageReply(text=MESSAGES[understood.intent])
+        return MessageReply(text=message_for(understood))
     return DecisionReply(decision=decide(understood.query, llm=llm, **kwargs))
 
 
