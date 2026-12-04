@@ -31,8 +31,17 @@ PROMPT = (
 PROMPT_VERSION = "allocation-v1-" + digest(PROMPT)[:12]
 
 
+def prompt_version(engine):
+    if "variant" in engine:
+        from .training.data import PROMPT as financial_prompt
+
+        return "financial-sft-" + digest(financial_prompt)[:12]
+    return PROMPT_VERSION
+
+
 class Config(Model):
     kind: Literal["fixture", "archive"]
+    variant: Literal["original", "specialized"] | None = None
     mode: Literal["historical", "forward"] = "historical"
     start: date
     end: date
@@ -86,8 +95,8 @@ def identity(client):
     raise ValueError("Model tag or digest missing from Ollama")
 
 
-def create(cfg: Config):
-    feed = tape(cfg.kind)
+def create(cfg: Config, *, frozen_feed: Tape | None = None):
+    feed = frozen_feed if frozen_feed is not None else tape(cfg.kind)
     days = sessions(cfg.start, cfg.end)
     if len(days) < 2:
         raise ValueError("At least two XNYS sessions required")
@@ -100,10 +109,18 @@ def create(cfg: Config):
             feed.snapshot(day)
     elif times(days[1])[0] <= datetime.now(UTC):
         raise ValueError("First forward decision window has expired")
+    from .training.runtime import identity as variant_identity
+
+    if cfg.variant and cfg.kind != "archive":
+        raise ValueError("Qwen variants require real archive data")
     engine = (
-        {"model": "fixture-policy-v1"}
-        if cfg.kind == "fixture"
-        else identity(OllamaClient.from_env())
+        variant_identity(cfg.variant)
+        if cfg.variant
+        else (
+            {"model": "fixture-policy-v1"}
+            if cfg.kind == "fixture"
+            else identity(OllamaClient.from_env())
+        )
     )
     raw = feed.model_dump(mode="json")
     revision = subprocess.run(
@@ -112,7 +129,7 @@ def create(cfg: Config):
     manifest = dict(
         engine=engine,
         approved_models=approved_models(),
-        prompt=PROMPT_VERSION,
+        prompt=prompt_version(engine),
         code=revision.stdout.strip() or "unknown",
         data_sha=digest(raw),
         version=feed.version,
@@ -161,6 +178,10 @@ def get_run(db, run):
 
 
 def decision(snapshot, engine):
+    if "variant" in engine:
+        from .training.runtime import lab_allocation
+
+        return lab_allocation(snapshot, engine)
     exposure = snapshot["exposure"]
     if engine == {"model": "fixture-policy-v1"}:
         return Allocation(
@@ -197,7 +218,7 @@ def step(run):
         cfg = Config.model_validate_json(row["config"])
         days = json.loads(row["days"])
         manifest = json.loads(row["manifest"])
-        if manifest["prompt"] != PROMPT_VERSION:
+        if manifest["prompt"] != prompt_version(manifest["engine"]):
             raise ValueError("Frozen prompt changed; resume using the original code revision")
         index = db.execute(
             "SELECT count(*) FROM events WHERE run=? AND phase='outcome'", (run,)
@@ -227,6 +248,10 @@ def step(run):
                 exposure=account.shares * price / equity,
                 target_session=following,
             )
+            if cfg.variant:
+                from .training.runtime import model_context
+
+                snap["model_input"] = model_context(snap)
             started = time.monotonic()
             output = decision(snap, manifest["engine"])
             output.validate_exposure(snap["exposure"])
@@ -243,7 +268,7 @@ def step(run):
                     snapshot_id=digest(snap),
                     allocation=output.model_dump(mode="json"),
                     model=manifest["engine"],
-                    prompt=PROMPT_VERSION,
+                    prompt=manifest["prompt"],
                     recorded=recorded.isoformat(),
                     latency_s=time.monotonic() - started,
                 ),
@@ -319,7 +344,7 @@ def step(run):
 def advance(run):
     try:
         return step(run)
-    except (ValueError, RuntimeError, OSError) as exc:
+    except (ImportError, ValueError, RuntimeError, OSError) as exc:
         with database() as db:
             db.execute(
                 "UPDATE runs SET status='failed',error=? WHERE id=? AND status='running'",

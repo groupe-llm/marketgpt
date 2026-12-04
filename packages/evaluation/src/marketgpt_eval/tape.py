@@ -119,7 +119,8 @@ class Tape(Model):
             for n in self.news
             if cutoff - timedelta(days=7) <= n.published_at and n.available_at <= cutoff
         ]
-        fit_boundary = times(evaluation_start or day)[0]
+        fit_session = calendar().date_to_session(str(evaluation_start or day), direction="next")
+        fit_boundary = times(fit_session.date())[0]
         eligible = {
             p.family: p
             for p in sorted(self.forecasts, key=lambda p: p.available_at)

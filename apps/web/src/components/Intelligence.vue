@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ModelComparison from "./ModelComparison.vue"
 import { computed, ref, watch } from 'vue'
 import { research, usd, pct, type Snapshot } from '../research'
 import ResearchChart from './ResearchChart.vue'
@@ -112,6 +113,7 @@ const agreement = computed(() => {
         ><label>Observation<input v-model="day" type="date" /></label>
       </div>
     </header>
+<ModelComparison :day="day"/>
     <p v-if="busy" role="status">Chargement des observations…</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="snapshot"

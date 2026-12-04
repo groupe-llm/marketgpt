@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ModelComparison from "./ModelComparison.vue"
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { chat } from '../api'
 import { activeConversation, ensureConversation, pushMessage, state, uid } from '../store'
@@ -95,6 +96,7 @@ const time = (at: number) => new Date(at).toLocaleTimeString('fr-FR', { hour: '2
     </header>
 
     <div ref="scroller" class="scroll">
+<ModelComparison/>
       <!-- Écran d'accueil -->
       <div v-if="!messages.length" class="welcome">
         <div class="kicker">Aide à la décision · expérimental</div>
