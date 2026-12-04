@@ -67,6 +67,30 @@ class Article(Model):
         return self
 
 
+class Forecast(Model):
+    family: Literal["MLP", "Transformer"]
+    artifact_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    version: str
+    session: date
+    fit_until: AwareDatetime
+    features_until: AwareDatetime
+    available_at: AwareDatetime
+    horizon: Literal["next-session-close"]
+    predicted_close_usd: float = Field(gt=0)
+
+
+class Opening(Model):
+    session: date
+    price: float = Field(gt=0)
+    available_at: AwareDatetime
+
+    @model_validator(mode="after")
+    def check_time(self):
+        if self.available_at < times(self.session)[0]:
+            raise ValueError("Opening print predates exchange open")
+        return self
+
+
 class Tape(Model):
     symbol: Literal["SPY"]
     kind: Literal["fixture", "archive"]
@@ -75,6 +99,8 @@ class Tape(Model):
     version: str = Field(min_length=1)
     bars: list[Bar] = Field(min_length=2)
     news: list[Article] = []
+    forecasts: list[Forecast] = []
+    opening: Opening | None = None
 
     @model_validator(mode="after")
     def ordered(self):
@@ -83,7 +109,7 @@ class Tape(Model):
             raise ValueError("Expected one raw bar per consecutive exchange session")
         return self
 
-    def snapshot(self, day):
+    def snapshot(self, day, approved=(), evaluation_start=None):
         cutoff = times(day)[1] + timedelta(minutes=15)
         history = [b for b in self.bars if b.session <= day and b.available_at <= cutoff][-60:]
         if not history or history[-1].session != day:
@@ -93,6 +119,16 @@ class Tape(Model):
             for n in self.news
             if cutoff - timedelta(days=7) <= n.published_at and n.available_at <= cutoff
         ]
+        fit_boundary = times(evaluation_start or day)[0]
+        eligible = {
+            p.family: p
+            for p in sorted(self.forecasts, key=lambda p: p.available_at)
+            if p.session == day
+            and p.artifact_sha256 in approved
+            and p.fit_until < fit_boundary
+            and p.fit_until <= p.features_until
+            and p.features_until <= p.available_at <= cutoff
+        }
         return dict(
             instrument=self.symbol,
             cutoff=cutoff.isoformat(),
@@ -103,7 +139,7 @@ class Tape(Model):
             news=[
                 n.model_dump(mode="json") for n in sorted(news, key=lambda n: n.published_at)[-10:]
             ],
-            predictions=[],
+            predictions=[p.model_dump(mode="json") for p in eligible.values()],
         )
 
 
@@ -133,4 +169,23 @@ def tape(kind):
         source="Série pédagogique synthétique",
         version="fixture-1",
         bars=bars,
+    )
+
+
+def approved_models():
+    return sorted(set(os.getenv("MARKETGPT_APPROVED_MODELS", "").split()) - {""})
+
+
+def archive_article(item):
+    """Adapt Macéo's normalized NewsItem or ScoredNews without importing his feature branch."""
+    raw = getattr(item, "item", item)
+    values = {
+        key: getattr(raw, key) for key in ("symbol", "published_at", "available_at", "headline")
+    }
+    return Article(
+        **values,
+        source=raw.source or raw.provider_id,
+        summary=raw.summary or "",
+        url=raw.url,
+        sentiment=item.sentiment.value if raw is not item else None,
     )

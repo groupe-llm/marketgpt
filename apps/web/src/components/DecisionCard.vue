@@ -35,7 +35,7 @@ const glyph = computed(() => ({ buy: '▲', sell: '▼', hold: '◆' })[props.de
 
     <div class="confidence">
       <div class="conf-label">
-        <span>Confiance</span>
+        <span>Confiance déclarée · non calibrée</span>
         <span class="mono">{{ pct }} %</span>
       </div>
       <div class="bar" role="meter" :aria-valuenow="pct" aria-valuemin="0" aria-valuemax="100">
@@ -49,6 +49,7 @@ const glyph = computed(() => ({ buy: '▲', sell: '▼', hold: '◆' })[props.de
       <li v-for="f in decision.key_factors" :key="f">{{ f }}</li>
     </ul>
 
+    <a :href="'#intelligence?day='+decision.as_of">Inspecter les observations du {{ date }}</a>
     <footer class="disclaimer">{{ decision.disclaimer }}</footer>
   </article>
 </template>

@@ -1,4 +1,4 @@
-"""One local SQLite journal, one writer, two durable phases per historical decision."""
+"""One local SQLite journal, one writer, separate decision, fill and close records."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ import time
 import urllib.request
 from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
@@ -18,7 +19,7 @@ from marketgpt_llm.clients import OllamaClient
 from pydantic import Field, model_validator
 
 from .portfolio import Account, Allocation, Model, metrics
-from .tape import Tape, digest, sessions, tape, times
+from .tape import Tape, approved_models, digest, sessions, tape, times
 
 PROMPT = (
     "Manage a virtual long-only SPY portfolio. Predict the next session open-to-close "
@@ -50,7 +51,7 @@ class Config(Model):
 
 @contextmanager
 def database(write=True):
-    path = Path(os.getenv("MARKETGPT_LAB_DB", "data/lab.sqlite3"))
+    path = Path(os.environ.get("MARKETGPT_LAB_DB", Path.home() / ".marketgpt" / "lab.sqlite3"))
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path, timeout=180, isolation_level=None)
     db.row_factory = sqlite3.Row
@@ -110,6 +111,7 @@ def create(cfg: Config):
     )
     manifest = dict(
         engine=engine,
+        approved_models=approved_models(),
         prompt=PROMPT_VERSION,
         code=revision.stdout.strip() or "unknown",
         data_sha=digest(raw),
@@ -160,7 +162,7 @@ def get_run(db, run):
 
 def decision(snapshot, engine):
     exposure = snapshot["exposure"]
-    if engine["model"] == "fixture-policy-v1":
+    if engine == {"model": "fixture-policy-v1"}:
         return Allocation(
             action="buy" if exposure == 0 else "hold",
             target=0.5 if exposure == 0 else exposure,
@@ -181,6 +183,11 @@ def decision(snapshot, engine):
     return Allocation.model_validate_json(output)
 
 
+@lru_cache(maxsize=3)
+def frozen_tape(raw):
+    return Tape.model_validate_json(raw)
+
+
 def step(run):
     """Advance exactly one durable phase. All dependent calls are serialized."""
     with database() as db:
@@ -190,6 +197,8 @@ def step(run):
         cfg = Config.model_validate_json(row["config"])
         days = json.loads(row["days"])
         manifest = json.loads(row["manifest"])
+        if manifest["prompt"] != PROMPT_VERSION:
+            raise ValueError("Frozen prompt changed; resume using the original code revision")
         index = db.execute(
             "SELECT count(*) FROM events WHERE run=? AND phase='outcome'", (run,)
         ).fetchone()[0]
@@ -198,16 +207,16 @@ def step(run):
         now = datetime.now(UTC)
         cutoff = times(day)[1] + timedelta(minutes=15)
         pending = event(db, run, day, "decision")
-        if forward and now < (times(following)[1] if pending else cutoff):
+        if forward and now < (times(following)[0] if pending else cutoff):
             return False
-        feed = tape("archive") if forward else Tape.model_validate_json(row["feed"])
+        feed = tape("archive") if forward else frozen_tape(row["feed"])
         previous = event(db, run, days[index - 1], "outcome") if index else None
         account = Account(**previous["account"]) if previous else Account(cash=cfg.initial)
         benchmark = Account(**previous["passive"]) if previous else Account(cash=cfg.initial)
         if pending is None:
             if forward and now >= times(following)[0]:
                 raise ValueError("Missed decision window; retrospective backfill prohibited")
-            snap = feed.snapshot(date.fromisoformat(day))
+            snap = feed.snapshot(date.fromisoformat(day), manifest["approved_models"], days[0])
             if previous and previous["close"] != snap["history"][-1]["close"]:
                 raise ValueError("Archived closing price changed")
             price = snap["history"][-1]["close"]
@@ -241,14 +250,45 @@ def step(run):
             )
         else:
             bar = next((b for b in feed.bars if str(b.session) == following), None)
-            if forward and (bar is None or bar.available_at > now):
+            execution = event(db, run, day, "execution")
+            if execution is None:
+                opening = None
+                if forward and feed.opening and str(feed.opening.session) == following:
+                    if feed.opening.available_at <= now:
+                        opening = feed.opening.price
+                if opening is None and bar and (not forward or bar.available_at <= now):
+                    opening = bar.open
+                if opening is None:
+                    return False
+                allocation = Allocation.model_validate(pending["allocation"])
+                account, fill = account.fill(
+                    allocation.action, allocation.target, opening, cfg.fee_bps, cfg.slip_bps
+                )
+                if not index:
+                    benchmark, _ = benchmark.fill("buy", 1, opening, cfg.fee_bps, cfg.slip_bps)
+                record(
+                    db,
+                    run,
+                    day,
+                    "execution",
+                    dict(
+                        open=opening,
+                        session=following,
+                        fill=fill,
+                        account=account.model_dump(),
+                        passive=benchmark.model_dump(),
+                        recorded=datetime.now(UTC).isoformat(),
+                    ),
+                )
+                return True
+            if bar is None or (forward and bar.available_at > now):
                 return False
-            if bar is None:
-                raise ValueError("Missing execution session")
+            if execution["open"] != bar.open:
+                raise ValueError("Opening print differs from end-of-day archive")
+            account = Account(**execution["account"])
+            benchmark = Account(**execution["passive"])
+            fill = execution["fill"]
             a = Allocation.model_validate(pending["allocation"])
-            account, fill = account.fill(a.action, a.target, bar.open, cfg.fee_bps, cfg.slip_bps)
-            if not index:
-                benchmark, _ = benchmark.fill("buy", 1, bar.open, cfg.fee_bps, cfg.slip_bps)
             direction = "up" if bar.close > bar.open else "down" if bar.close < bar.open else "flat"
             record(
                 db,
