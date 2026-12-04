@@ -14,3 +14,46 @@ def test_ask_returns_decision():
     body = r.json()
     assert body["action"] in {"buy", "sell", "hold"}
     assert body["as_of"] == "2025-03-14"
+
+
+def test_chat_returns_a_decision_with_the_fake_llm():
+    r = client.post("/api/chat", json={"question": "SPY au 2025-03-14, j'achète ou je vends ?"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["kind"] == "decision" and body["decision"]["as_of"] == "2025-03-14"
+
+
+class _Greeting:
+    """Faux client « à la Ollama » qui classe tout message comme hors sujet."""
+
+    def complete_json(self, messages, schema):
+        return '{"intention": "hors_sujet", "ticker": "SPY", "as_of": "", "horizon_days": 0}'
+
+    def complete(self, messages):
+        raise AssertionError("aucune décision ne doit être demandée pour un message hors sujet")
+
+
+class _Down:
+    def complete(self, messages):
+        from marketgpt_llm import LLMUnavailableError
+
+        raise LLMUnavailableError("Ollama injoignable à http://localhost:11434")
+
+
+def test_chat_returns_a_message_for_off_topic_questions(monkeypatch):
+    import marketgpt_llm.pipeline as pipeline
+
+    monkeypatch.setattr(pipeline, "get_client", lambda: _Greeting())
+    r = client.post("/api/chat", json={"question": "Hello"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["kind"] == "message" and "S&P 500" in body["text"]
+
+
+def test_unreachable_llm_is_a_503_with_its_reason(monkeypatch):
+    import marketgpt_llm.pipeline as pipeline
+
+    monkeypatch.setattr(pipeline, "get_client", lambda: _Down())
+    for route in ("/api/chat", "/api/ask"):
+        r = client.post(route, json={"question": "SPY au 2025-03-14 ?"})
+        assert r.status_code == 503 and "injoignable" in r.json()["detail"]

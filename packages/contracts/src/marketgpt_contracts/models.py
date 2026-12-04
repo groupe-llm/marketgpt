@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from enum import StrEnum
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -120,3 +121,27 @@ class Decision(BaseModel):
     justification: str
     key_factors: list[str] = Field(default_factory=list)
     disclaimer: str = DISCLAIMER
+
+
+# ------------------------------------------------------------ réponses du chat
+
+
+class DecisionReply(BaseModel):
+    """Réponse du chat sous forme de décision (carte de recommandation)."""
+
+    kind: Literal["decision"] = "decision"
+    decision: Decision
+
+
+class MessageReply(BaseModel):
+    """Réponse du chat sous forme de texte simple.
+
+    Sert quand la question n'appelle pas de décision : salutation, hors sujet, actif non couvert.
+    Servira aussi pour l'analyse d'une période.
+    """
+
+    kind: Literal["message"] = "message"
+    text: str = Field(min_length=1)
+
+
+ChatReply = Annotated[DecisionReply | MessageReply, Field(discriminator="kind")]

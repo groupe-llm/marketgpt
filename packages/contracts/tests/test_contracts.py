@@ -1,8 +1,18 @@
 from datetime import date, datetime
 
 import pytest
-from marketgpt_contracts import Indicators, MarketData, NewsDigest, NewsItem, PricePoint
-from pydantic import ValidationError
+from marketgpt_contracts import (
+    ChatReply,
+    Decision,
+    DecisionReply,
+    Indicators,
+    MarketData,
+    MessageReply,
+    NewsDigest,
+    NewsItem,
+    PricePoint,
+)
+from pydantic import TypeAdapter, ValidationError
 
 IND = Indicators(
     return_1d=0, return_5d=0, return_20d=0, sma_20=1, sma_50=1, volatility_20d=0.1, rsi_14=50
@@ -28,3 +38,22 @@ def test_news_rejects_future_articles():
             as_of=date(2025, 3, 3),
             items=[NewsItem(title="x", source="t", published_at=datetime(2025, 3, 5, 9))],
         )
+
+
+def test_chat_reply_is_a_decision_or_a_message():
+    adapter = TypeAdapter(ChatReply)
+    message = adapter.validate_python({"kind": "message", "text": "Bonjour !"})
+    assert isinstance(message, MessageReply)
+    decision = Decision(
+        ticker="SPY",
+        as_of=date(2025, 3, 3),
+        horizon_days=5,
+        action="hold",
+        confidence=0.4,
+        justification="x",
+    )
+    dumped = DecisionReply(decision=decision).model_dump(mode="json")
+    assert dumped["kind"] == "decision"
+    assert isinstance(adapter.validate_python(dumped), DecisionReply)
+    with pytest.raises(ValidationError):
+        adapter.validate_python({"kind": "message", "text": ""})
