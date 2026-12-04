@@ -2,8 +2,8 @@
 
 import sys
 
-from .pipeline import answer
+from .pipeline import reply
 
 if __name__ == "__main__":
     question = " ".join(sys.argv[1:]) or "SPY au 2025-03-14, j'achète ou je vends ?"
-    print(answer(question).model_dump_json(indent=2))
+    print(reply(question).model_dump_json(indent=2))
