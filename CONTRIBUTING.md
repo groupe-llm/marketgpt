@@ -18,10 +18,10 @@ uv run pytest
 
 ```powershell
 uv add --package marketgpt-market-data yfinance   # dans le package concerné, pas à la racine
-cd apps/web; npm install <lib>                     # côté front
+npm install <lib> -w apps/web                      # côté front (depuis la racine)
 ```
 
-Committer `uv.lock` et `apps/web/package-lock.json`.
+Committer `uv.lock` et `package-lock.json` (à la racine).
 
 ## Tests
 

@@ -43,7 +43,7 @@ Prérequis : Python ≥ 3.11, [uv](https://docs.astral.sh/uv/) (`pip install uv`
 
 ```powershell
 uv sync --all-packages        # crée .venv et installe tous les packages Python en mode éditable
-cd apps/web; npm install      # front Vue
+npm install                   # à la racine : installe le front Vue (workspace npm)
 ```
 
 Copier `.env.example` en `.env` si besoin (clés d'API, `MARKETGPT_MOCK=0` pour les vraies données).
@@ -55,8 +55,9 @@ uv run pytest                                          # tous les tests
 uv run ruff check . --fix                              # lint + tri des imports
 uv run python -m marketgpt_llm "SPY au 2025-03-14 ?"   # pipeline en ligne de commande
 uv run python -m marketgpt_eval                        # backtest
-uv run uvicorn marketgpt_api.main:app --reload         # API sur http://localhost:8000/docs
-cd apps/web; npm run dev                               # front sur http://localhost:5173
+npm run dev:app -w apps/web                            # API + front ensemble → http://localhost:5173
+npm run dev -w apps/web                                # front seul
+npm run dev:api -w apps/web                            # API seule → http://localhost:8000/docs
 ```
 
 ## Règles d'équipe
