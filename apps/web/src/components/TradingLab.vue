@@ -59,7 +59,13 @@ async function load() {
   history.value = await research<RunInfo[]>('runs')
   if (!id.value && history.value.length) id.value = history.value[0].id
   const key = id.value
-  if (key) {
+  if (
+    key &&
+    (!run.value ||
+      run.value.id !== key ||
+      run.value.status !== history.value.find((r) => r.id === key)?.status ||
+      run.value.status === 'running')
+  ) {
     const detail = await research<Run>('runs/' + key)
     if (id.value === key) run.value = detail
   }

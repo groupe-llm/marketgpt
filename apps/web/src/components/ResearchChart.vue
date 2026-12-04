@@ -36,7 +36,7 @@ function draw() {
       textStyle: { color: ink },
       animation: false,
       grid: { left: 65, right: 18, bottom: 72, top: 45 },
-      legend: { textStyle: { color: ink } },
+      legend: { top: 0, textStyle: { color: ink } },
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'cross' },

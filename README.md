@@ -77,3 +77,9 @@ npm run dev:api -w apps/web                            # API seule → http://lo
 - [ ] Source(s) d'actualités, RAG ou résumé (tâche 2)
 - [ ] Modèle LLM et sa date de coupure (tâche 3)
 - [ ] Période et métriques du backtest (tâche 5)
+
+## Market Intelligence et Trading Lab
+
+Le laboratoire conserve chaque décision, son contexte horodaté, son exécution à l'ouverture suivante et la valeur du portefeuille SPY. Le mode pédagogique est disponible sans clé. Le guide décrit la démonstration, l'archive réelle, les hypothèses scientifiques et le scheduler prospectif.
+
+[Guide de soutenance et d'exploitation](docs/trading-lab.md)

@@ -10,10 +10,12 @@ from marketgpt_eval.tape import approved_models, calendar, tape
 from marketgpt_market_data import get_market_data
 from marketgpt_news import get_news
 
+from .observations import Observation
+
 router = APIRouter(prefix="/api/research")
 
 
-@router.get("/intelligence")
+@router.get("/intelligence", response_model=Observation, response_model_exclude_none=True)
 def intelligence(day: date, source: Literal["team", "archive", "fixture"] = "team"):
     if source != "team":
         try:

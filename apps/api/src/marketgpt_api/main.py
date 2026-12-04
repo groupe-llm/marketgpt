@@ -5,12 +5,13 @@ Doc interactive : http://localhost:8000/docs
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from typing import TypeVar
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
-from marketgpt_contracts import ChatReply, Decision, DecisionReply, MessageReply
+from marketgpt_contracts import ChatReply, Decision, DecisionReply, MessageReply, use_mock
 from marketgpt_decision import DecisionParseError
 from marketgpt_llm import LLMUnavailableError, answer, reply
 from pydantic import BaseModel
@@ -58,6 +59,8 @@ def ask(req: AskRequest) -> Decision:
 
 
 @app.post("/api/chat", response_model=ChatReply)
-def chat(req: AskRequest) -> DecisionReply | MessageReply:
+def chat(req: AskRequest, response: Response) -> DecisionReply | MessageReply:
     """Une décision, ou un message quand la question n'appelle pas de décision."""
+    response.headers["X-MarketGPT-Data"] = "fixture" if use_mock() else "provider"
+    response.headers["X-MarketGPT-Inference"] = os.getenv("MARKETGPT_LLM", "fake")
     return _run(reply, req.question)

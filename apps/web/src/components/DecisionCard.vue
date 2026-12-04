@@ -22,7 +22,7 @@ const glyph = computed(() => ({ buy: '▲', sell: '▼', hold: '◆' })[props.de
       <div class="verdict">
         <span class="glyph" aria-hidden="true">{{ glyph }}</span>
         <div>
-          <div class="eyebrow">Recommandation</div>
+          <div class="eyebrow">{{ decision.displaySource ?? 'Recommandation' }}</div>
           <div class="action">{{ ACTION_LABELS[decision.action] }}</div>
         </div>
       </div>

@@ -109,5 +109,7 @@ def metrics(initial, rows):
         accuracy=mean(r["correct"] for r in rows) if rows else None,
         turnover=last.get("account", {}).get("traded", 0) / mean(values),
         fees=last.get("account", {}).get("fees", 0),
+        total_costs=last.get("account", {}).get("fees", 0)
+        + last.get("account", {}).get("slippage", 0),
         slippage=last.get("account", {}).get("slippage", 0),
     )
