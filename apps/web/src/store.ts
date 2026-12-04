@@ -5,6 +5,7 @@ import type { Action, Decision } from './api'
 export type Message =
   | { id: string; role: 'user'; text: string; at: number }
   | { id: string; role: 'assistant'; decision: Decision; at: number }
+  | { id: string; role: 'reply'; text: string; at: number } // réponse en texte simple
   | { id: string; role: 'error'; text: string; at: number }
 
 export interface Conversation {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { ask } from '../api'
+import { chat } from '../api'
 import { activeConversation, ensureConversation, pushMessage, state, uid } from '../store'
 import DecisionCard from './DecisionCard.vue'
 
@@ -61,8 +61,12 @@ async function send(text?: string) {
   autosize()
   state.pending[id] = true
   try {
-    const decision = await ask(question)
-    pushMessage(id, { id: uid(), role: 'assistant', decision, at: Date.now() })
+    const reply = await chat(question)
+    if (reply.kind === 'decision') {
+      pushMessage(id, { id: uid(), role: 'assistant', decision: reply.decision, at: Date.now() })
+    } else {
+      pushMessage(id, { id: uid(), role: 'reply', text: reply.text, at: Date.now() })
+    }
   } catch (e) {
     pushMessage(id, { id: uid(), role: 'error', text: (e as Error).message, at: Date.now() })
   } finally {
@@ -116,6 +120,10 @@ const time = (at: number) => new Date(at).toLocaleTimeString('fr-FR', { hour: '2
           </template>
           <template v-else-if="m.role === 'assistant'">
             <DecisionCard :decision="m.decision" />
+            <time>{{ time(m.at) }}</time>
+          </template>
+          <template v-else-if="m.role === 'reply'">
+            <div class="bubble">{{ m.text }}</div>
             <time>{{ time(m.at) }}</time>
           </template>
           <div v-else class="error" role="alert">
@@ -224,6 +232,13 @@ h1 em { font-style: normal; color: var(--accent-line); }
 .thread { list-style: none; margin: 0 auto; padding: 0; max-width: 760px; display: flex; flex-direction: column; gap: 18px; }
 .row { display: flex; flex-direction: column; gap: 4px; }
 .row.user { align-items: flex-end; }
+.row.reply { align-items: flex-start; }
+.row.reply .bubble {
+  border-radius: 16px 16px 16px 4px;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
 .bubble {
   max-width: 80%;
   padding: 11px 15px;
