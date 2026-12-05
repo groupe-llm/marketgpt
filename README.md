@@ -1,6 +1,13 @@
 # MarketGPT
 
-**Qwen prend-il de meilleures décisions sur SPY après un entraînement spécialisé en finance ?** MarketGPT permet de poser une question au modèle, d’inspecter les informations disponibles à la date de sa réponse, puis de mesurer les conséquences de ses décisions sur un portefeuille virtuel. SPY est un fonds coté qui suit l’indice américain S&P 500.
+**À informations égales, spécialiser Qwen3-8B en finance améliore-t-il ses décisions ?** MarketGPT étudie cette question sur SPY, un fonds coté qui suit l’indice américain S&P 500. Le modèle propose la part d’un portefeuille virtuel à investir. Un simulateur exécute ensuite la décision et calcule le résultat.
+
+| Je veux… | Par où commencer |
+|---|---|
+| Essayer les trois écrans sur mon ordinateur | [Lancer la démo](#lancer-la-démo), puis [suivre une décision](#essayer-les-trois-écrans) |
+| Comprendre ce que le modèle apprend | [Voir comment un exemple devient une décision](#du-jeu-de-données-au-portefeuille) |
+| Entraîner Qwen sur le GPU du laboratoire | [Installer les dépendances et choisir un profil GPU](docs/financial-sft.md#installation-sur-le-gpu-académique) |
+| Développer ou vérifier une modification | [Retrouver le module et les commandes de test](#contribuer) |
 
 ## Lancer la démo
 
@@ -23,6 +30,14 @@ Ouvrez **[MarketGPT sur localhost:5173](http://localhost:5173)**. La dernière c
 3. **Trading Lab — voir ce que la décision aurait donné.** Ouvrez **Configurer une expérience**, gardez **Fixture pédagogique** et cliquez sur **Démarrer**. La fixture est un scénario synthétique reproductible. Une fois les neuf séances évaluées, sélectionnez la décision du 2 juin dans le journal, lisez ce que le système savait, puis cliquez sur **Révéler le résultat observé**. L’ordre est simulé à l’ouverture du 3 juin. La courbe **SPY passif** montre ce qu’aurait donné l’achat initial de SPY suivi de sa conservation.
 
 ![Trading Lab après la démo pédagogique, avec la valeur du portefeuille et la courbe de comparaison de SPY](docs/screens/lab.png)
+
+## Du jeu de données au portefeuille
+
+1. **Construire un exemple.** Pour une séance donnée, on rassemble les cours déjà connus, la position du portefeuille et les actualités dont la disponibilité est attestée. Une règle documentée produit une réponse de référence avec une action, une exposition cible et une justification.
+2. **Spécialiser Qwen.** Le modèle apprend à produire cette réponse sur la période d’entraînement. LoRA ajuste un petit ensemble de paramètres supplémentaires. La validation sert à suivre l’apprentissage. La période de test reste réservée à l’évaluation finale.
+3. **Tester les décisions.** Qwen original et Qwen spécialisé lisent les mêmes observations. Le simulateur enregistre chaque décision avant de révéler le prochain cours d’ouverture. Il applique les frais et suit la valeur de chaque portefeuille au fil des séances.
+
+**Exemple de lecture du journal.** Une exposition de 80 % signifie que 8 dollars sur 10 sont investis dans SPY. Si le modèle vise 50 %, il demande de vendre une partie de la position à l’ouverture suivante. La cible décrit son intention. Le journal permet ensuite de vérifier le prix obtenu, les frais et la valeur du portefeuille.
 
 ## Passer de la démo à l’expérience scientifique
 
