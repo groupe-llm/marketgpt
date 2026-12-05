@@ -92,18 +92,16 @@ const time = (at: number) => new Date(at).toLocaleTimeString('fr-FR', { hour: '2
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
       </button>
       <h2>{{ conv?.title ?? 'Nouvelle analyse' }}</h2>
-      <span class="badge"><span class="live" /> SPY · S&amp;P 500</span>
+      <span class="badge">SPY · S&amp;P 500</span>
     </header>
 
     <div ref="scroller" class="scroll">
-<ModelComparison/>
+
       <!-- Écran d'accueil -->
       <div v-if="!messages.length" class="welcome">
-        <div class="kicker">Aide à la décision · expérimental</div>
-        <h1>Acheter, vendre<br />ou <em>attendre&nbsp;?</em></h1>
+        <h1>Analyser le marché</h1>
         <p class="lede">
-          Donne une date. MarketGPT lit l'état du S&amp;P 500 et les actualités
-          <strong>disponibles ce jour-là</strong>, puis propose une position argumentée.
+          Choisissez une séance de SPY pour examiner les signaux disponibles et obtenir une décision argumentée.
         </p>
         <div class="suggestions">
           <button v-for="s in SUGGESTIONS" :key="s.q" class="suggestion" @click="send(s.q)">
@@ -141,6 +139,7 @@ const time = (at: number) => new Date(at).toLocaleTimeString('fr-FR', { hour: '2
           </div>
         </li>
       </ol>
+      <div class="comparison-tools"><ModelComparison /></div>
     </div>
 
     <form class="composer" @submit.prevent="send()">
@@ -201,6 +200,7 @@ const time = (at: number) => new Date(at).toLocaleTimeString('fr-FR', { hour: '2
 .scroll { flex: 1; overflow-y: auto; padding: 28px 24px 12px; }
 
 /* Accueil */
+.comparison-tools { max-width: 720px; margin: 24px auto; }
 .welcome { max-width: 720px; margin: 6vh auto 0; }
 .kicker { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-line); font-weight: 600; }
 h1 {

@@ -28,7 +28,7 @@ const sidebarOpen = ref(false)
 
 <template>
   <nav class="workspace-nav" aria-label="Navigation principale">
-    <b>MarketGPT</b
+    <b><i class="brand-mark" aria-hidden="true"></i>MarketGPT</b
     ><a
       v-for="t in tabs"
       :key="t.id"
@@ -52,7 +52,7 @@ const sidebarOpen = ref(false)
 <style scoped>
 .shell {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: 250px minmax(0, 1fr);
   height: calc(100dvh - 56px);
 }
 .main {
