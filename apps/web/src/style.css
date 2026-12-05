@@ -1,25 +1,25 @@
 /* Thème : clair par défaut, sombre selon le système. Toutes les couleurs passent par ces variables. */
 :root {
-  --bg: #f4f2ec;
-  --bg-glass: rgba(244, 242, 236, 0.8);
-  --sidebar: #ebe8df;
+  --bg: #f3f6f9;
+  --bg-glass: rgba(246, 249, 251, 0.8);
+  --sidebar: #f8fafc;
   --panel: #ffffff;
-  --field: #e2ded3;
+  --field: #edf2f6;
   --hover: rgba(20, 22, 26, 0.06);
-  --border: #dcd7ca;
-  --border-strong: #c9c3b3;
-  --text: #16181c;
+  --border: #d9e2e8;
+  --border-strong: #b8c6cf;
+  --text: #152b3c;
   --text-2: #3d424b;
-  --muted: #6e727b;
-  --track: #e3dfd4;
+  --muted: #546674;
+  --track: #e1e9ee;
 
-  --accent: #16181c;
-  --accent-ink: #d9ff4f;
-  --accent-line: #4b6bff;
-  --accent-soft: rgba(75, 107, 255, 0.18);
+  --accent: #152b3c;
+  --accent-ink: #a0e9df;
+  --accent-line: #066c70;
+  --accent-soft: rgba(10, 114, 118, 0.18);
 
-  --user-bubble: #16181c;
-  --user-ink: #f4f2ec;
+  --user-bubble: #152b3c;
+  --user-ink: #f3f6f9;
 
   --buy: #0f9d63;
   --buy-soft: rgba(15, 157, 99, 0.12);
@@ -50,9 +50,9 @@
     --muted: #7d828c;
     --track: #2a2d34;
 
-    --accent: #d9ff4f;
+    --accent: #a0e9df;
     --accent-ink: #0c0d10;
-    --accent-line: #d9ff4f;
+    --accent-line: #a0e9df;
     --accent-soft: rgba(217, 255, 79, 0.15);
 
     --user-bubble: #262a31;
@@ -115,25 +115,28 @@ button { font: inherit; }
   align-items: center;
   gap: clamp(8px, 2vw, 28px);
   padding: 0 clamp(10px, 3vw, 48px);
-  background: var(--panel);
-  border-bottom: 1px solid var(--border);
+  background: #102a3b;
+  color: #fff;
+  position: sticky; top: 0; z-index: 15;
+  border-bottom: 1px solid #244554;
   overflow-x: auto;
   white-space: nowrap;
 }
 .workspace-nav b {
+  display:inline-flex; align-items:center; gap:10px;
   font-size: 20px;
   letter-spacing: -0.06em;
   margin-right: 2vw;
 }
 .workspace-nav a {
-  color: var(--text-2);
+  color: #c3d4dd;
   text-decoration: none;
   font-size: 14px;
   padding: 17px 0;
 }
 .workspace-nav [aria-current] {
-  color: var(--text);
-  border-bottom: 3px solid var(--accent-line);
+  color: white;
+  border-bottom: 3px solid #80dacf;
   font-weight: 700;
 }
 .research {
@@ -303,4 +306,30 @@ button { font: inherit; }
   .research-chart {
     height: 265px;
   }
+}
+
+.brand-mark { width:22px; height:23px; display:inline-block; background:
+ linear-gradient(#85ded1,#85ded1) left bottom / 5px 45%,
+ linear-gradient(#85ded1,#85ded1) center bottom / 5px 72%,
+ linear-gradient(#85ded1,#85ded1) right bottom / 5px 100%; background-repeat:no-repeat; }
+.workspace-nav a:hover {color:white}
+.research {max-width:1320px}
+.research > header {align-items:end;margin-bottom:22px}
+.research > header p {margin:8px 0 0}
+.research h1 {font-size:clamp(30px,3.3vw,44px)}
+.research-chart {height:clamp(290px,36vh,430px)}
+.kpis > div:first-child {background:var(--accent);color:var(--accent-ink)}
+.research .kpis > div:first-child small {color:inherit}
+.lab-views {display:flex;gap:4px;padding-bottom:12px;border-bottom:1px solid var(--border);margin-bottom:18px}
+.lab-views button {background:transparent;border-color:transparent;font-weight:600}
+.lab-views button[aria-pressed=true] {background:var(--panel);border-color:var(--border-strong)}
+.research .cost-settings {margin:0;padding:9px 12px;border-radius:6px}
+.cost-settings .filters {margin-top:12px}
+.research .primary {min-height:40px;padding-inline:20px}
+.research .notice {background:var(--sidebar);border-color:var(--accent-line);font-size:13px}
+@media(max-width:720px){
+ .research .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .kpis>div{padding:14px}.kpis strong{font-size:21px}
+ .research section,.research details{padding:14px}
+ .research-chart{height:265px}
 }

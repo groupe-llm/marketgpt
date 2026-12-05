@@ -51,10 +51,7 @@ function fresh() {
 <template>
   <aside class="sidebar" :class="{ open }">
     <div class="brand">
-      <span class="logo" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M3 17l5-6 4 3 6-8 3 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
-      </span>
-      <span class="name">MarketGPT</span>
+      <span class="name">Conversations</span>
       <button class="icon-btn close" aria-label="Fermer l'historique" @click="emit('close')">✕</button>
     </div>
 
@@ -121,7 +118,7 @@ function fresh() {
   background: var(--accent);
   color: var(--accent-ink);
 }
-.name { font-weight: 700; letter-spacing: -0.01em; font-size: 16px; }
+.name { font-weight: 600; letter-spacing: -0.01em; font-size: 16px; }
 .close { margin-left: auto; display: none; }
 .new {
   display: flex;

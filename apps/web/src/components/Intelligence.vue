@@ -113,7 +113,7 @@ const agreement = computed(() => {
         ><label>Observation<input v-model="day" type="date" /></label>
       </div>
     </header>
-<ModelComparison :day="day"/>
+
     <p v-if="busy" role="status">Chargement des observations…</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="snapshot"
@@ -206,5 +206,6 @@ const agreement = computed(() => {
         </dl>
       </details></template
     >
+    <ModelComparison :day="day" />
   </main>
 </template>

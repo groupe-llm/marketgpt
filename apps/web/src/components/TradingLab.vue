@@ -10,6 +10,7 @@ import {
   type RunInfo,
 } from '../research'
 import ResearchChart from './ResearchChart.vue'
+const panel = ref<'portfolio' | 'models'>('portfolio')
 const config = reactive<Config>({
   kind: 'fixture',
   mode: 'historical',
@@ -142,7 +143,7 @@ async function play() {
           SPY.
         </p>
       </div>
-      <label
+      <label v-if="panel === 'portfolio'"
         >Expériences enregistrées<select v-model="id">
           <option v-if="!history.length" value="">Aucune expérience</option>
           <option v-for="r in history" :key="r.id" :value="r.id">
@@ -153,13 +154,18 @@ async function play() {
         </select></label
       >
     </header>
-<ModelComparison lab/>
+    <nav class="lab-views" aria-label="Vue du laboratoire">
+      <button :aria-pressed="panel==='portfolio'" @click="panel='portfolio'">Portefeuille</button>
+      <button :aria-pressed="panel==='models'" @click="panel='models'">Comparaison Qwen</button>
+    </nav>
+    <ModelComparison v-if="panel==='models'" lab />
+    <template v-else>
     <details :open="!history.length">
       <summary>Configurer une expérience</summary>
       <form class="filters" @submit.prevent="command('start')">
         <label
           >Données<select v-model="config.kind">
-            <option value="fixture">Fixture pédagogique</option>
+            <option value="fixture">Fixture pédagogique · données simulées</option>
             <option value="archive">Archive réelle + Ollama</option>
           </select></label
         >
@@ -173,6 +179,7 @@ async function play() {
         >
         <label>Début<input type="date" required v-model="config.start" /></label
         ><label>Fin<input type="date" required v-model="config.end" /></label>
+        <details class="cost-settings"><summary>Capital et frais</summary><div class="filters">
         <label
           >Capital (USD)<input
             type="number"
@@ -194,6 +201,7 @@ async function play() {
             step="any"
             v-model.number="config.slip_bps"
         /></label>
+        </div></details>
         <button :disabled="busy" class="primary">Démarrer</button>
       </form>
     </details>
@@ -366,8 +374,8 @@ async function play() {
       </details></template
     >
     <p v-else-if="!history.length">
-      Lancez une fixture pour inspecter les décisions, puis révéler les
-      résultats séance par séance.
+      Démarrez la démonstration pour suivre un portefeuille virtuel de SPY sur neuf séances.
     </p>
+    </template>
   </main>
 </template>

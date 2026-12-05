@@ -106,7 +106,7 @@ const curves = computed(() => {
 })
 </script>
 <template>
-  <details class="model-comparison">
+  <details :open="lab" class="model-comparison">
     <summary>
       {{
         lab
