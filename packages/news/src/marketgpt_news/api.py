@@ -41,6 +41,9 @@ def _summarize(items: list[NewsItem]) -> str:
 
 def _fetch_real(ticker: str, as_of: date) -> list[NewsItem]:
     """Read the collected news archive without exposing articles from the future."""
+    # Articles are fetched until 7 days before the `as_of` date,
+    # This frametime can be adjusted with the "WINDOW_DAYS" global variable.
+
     path = Path(
         os.getenv(
             "MARKETGPT_NEWS_FILE",
