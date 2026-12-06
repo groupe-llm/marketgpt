@@ -12,7 +12,7 @@ def item(title, when="2025-06-10T14:32:05Z", tags=("business/stock-markets",), *
         type="article",
         webTitle=title,
         webPublicationDate=when,
-        webUrl="https://www.theguardian.com/business/x",
+        webUrl=f"https://www.theguardian.com/business/{abs(hash((title, when)))}",
         fields={"trailText": "", "firstPublicationDate": when},
         tags=[{"id": t} for t in tags],
     )

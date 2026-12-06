@@ -3,7 +3,10 @@ name = "marketgpt-news"
 version = "0.1.0"
 description = "Tâche 2 (Macéo) : collecte, dédoublonnage, filtrage et résumé des actualités"
 requires-python = ">=3.11"
-dependencies = ["marketgpt-contracts"]
+dependencies = [
+    "marketgpt-contracts",
+    "transformers>=5.26.0",
+]
 
 [tool.uv.sources]
 marketgpt-contracts = { workspace = true }

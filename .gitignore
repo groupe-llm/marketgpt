@@ -3,6 +3,8 @@ __pycache__/
 *.py[cod]
 *.so
 .venv/
+.uv-cache/
+.uv-python/
 venv/
 env/
 .pytest_cache/
@@ -14,6 +16,7 @@ htmlcov/
 build/
 dist/
 .ipynb_checkpoints/
+packages/news/src/marketgpt_news/visuResumeAndFetch.py
 
 # ---------- Node / Vue
 node_modules/

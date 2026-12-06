@@ -2,15 +2,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import date, datetime, timedelta
-from functools import lru_cache
 from pathlib import Path
 
 from marketgpt_contracts import NewsDigest, NewsItem
 
-NEWS_PATH = Path(__file__).resolve().parents[4] / "data" / "news" / "spy-news.json"
-WINDOW_DAYS = 7  # même fenêtre que le laboratoire
-
+WINDOW_DAYS = 7
 
 def get_news(ticker: str, as_of: date, max_items: int = 10) -> NewsDigest:
     """Actualités pertinentes pour `ticker`, publiées au plus tard le jour `as_of`."""
@@ -20,42 +18,106 @@ def get_news(ticker: str, as_of: date, max_items: int = 10) -> NewsDigest:
 
 
 def _summarize(items: list[NewsItem]) -> str:
-    # TODO @Macéo : vrai résumé (LLM, extractif...) ou passage en RAG.
-    return " ".join(f"- {i.title}." for i in items)
+    """Build a compact, deterministic extractive digest for prompt context."""
+    if not items:
+        return ""
 
+    snippets: list[str] = []
+    seen: set[str] = set()
+    for item in sorted(items, key=lambda item: item.relevance, reverse=True):
+        text = (item.summary or item.title).strip()
+        if not text:
+            continue
+        sentence = re.split(r"(?<=[.!?])\s+", text, maxsplit=1)[0].strip()
+        key = " ".join(sentence.casefold().split())
+        if key and key not in seen:
+            seen.add(key)
+            snippets.append(sentence.rstrip(".?!") + ".")
+        if len(snippets) == 3:
+            break
 
-@lru_cache(maxsize=2)
-def _load_articles(path: str, mtime: float) -> tuple[dict, ...]:
-    return tuple(json.loads(Path(path).read_text(encoding="utf-8"))["articles"])
+    return " ".join(snippets)
 
 
 def _fetch_real(ticker: str, as_of: date) -> list[NewsItem]:
-    """Articles du Guardian disponibles au plus tard le jour `as_of`, sur les 7 derniers jours.
+    """Read the collected news archive without exposing articles from the future."""
+    # Articles are fetched until 7 days before the `as_of` date,
+    # This frametime can be adjusted with the "WINDOW_DAYS" global variable.
 
-    Fichier produit par `python -m marketgpt_news.collect build`.
-    """
-    if ticker.upper() != "SPY":
-        raise ValueError(f"Seul SPY est couvert, reçu {ticker}")
-    path = Path(os.getenv("MARKETGPT_NEWS_FILE", NEWS_PATH))
-    if not path.exists():
-        raise FileNotFoundError(
-            f"{path} absent : lancer `python -m marketgpt_news.collect fetch` puis `build`"
+    path = Path(
+        os.getenv(
+            "MARKETGPT_NEWS_FILE",
+            Path(__file__).resolve().parents[4] / "data" / "news" / "spy-news.json",
         )
+    )
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    source = payload.get("source", "The Guardian")
+    normalized_ticker = ticker.strip().upper()
+    unique: dict[str, NewsItem] = {}
+
     start = as_of - timedelta(days=WINDOW_DAYS)
-    items = []
-    for a in _load_articles(str(path), path.stat().st_mtime):
-        available = datetime.fromisoformat(a["available_at"]).date()
-        if start <= available <= as_of:
-            items.append(
-                NewsItem(
-                    title=a["headline"],
-                    source=a["source"],
-                    published_at=datetime.fromisoformat(a["published_at"]),
-                    url=a.get("url"),
-                    summary=a.get("summary", ""),
-                    relevance=a["relevance"],
-                    sentiment=a.get("sentiment"),
-                )
+    for article in payload.get("articles", []):
+        if not isinstance(article, dict):
+            continue
+        symbol = article.get("symbol")
+        if symbol and str(symbol).strip().upper() != normalized_ticker:
+            continue
+        try:
+            published_at = datetime.fromisoformat(
+                str(article["published_at"]).replace("Z", "+00:00"))
+            available_at = datetime.fromisoformat(
+                str(article["available_at"]).replace("Z", "+00:00"))
+            if not start <= available_at.date() <= as_of:
+                continue
+            item = NewsItem(
+                title=str(article.get("headline") or article["title"]),
+                source=str(article.get("source") or source),
+                published_at=published_at,
+                url=article.get("url"),
+                summary=str(article.get("summary") or ""),
+                relevance=float(article.get("relevance", 0.0)),
+                sentiment=article.get("sentiment"),
             )
-    # À pertinence égale, les plus récents d'abord (le tri par pertinence est stable).
-    return sorted(items, key=lambda i: i.published_at, reverse=True)
+        except (KeyError, TypeError, ValueError):
+            continue
+
+        key = item.url or "\x1f".join(
+            (item.title.casefold().strip(), 
+             item.source.casefold().strip(), 
+             item.published_at.date().isoformat()
+            )
+        )
+        previous = unique.get(key)
+        if previous is None or item.relevance > previous.relevance:
+            unique[key] = item
+
+    return sorted(unique.values(), key=lambda item: item.published_at,)
+
+
+"""def _mock_items(ticker: str, as_of: date) -> list[NewsItem]:
+    def at(days_before: int) -> datetime:
+        return datetime.combine(as_of - timedelta(days=days_before), time(9, 0))
+
+    return [
+        NewsItem(
+            title=f"{ticker} : les marchés attendent la prochaine décision de la Fed",
+            source="mock",
+            published_at=at(0),
+            relevance=0.9,
+            sentiment=0.0,
+        ),
+        NewsItem(
+            title="Inflation américaine légèrement sous les attentes",
+            source="mock",
+            published_at=at(2),
+            relevance=0.7,
+            sentiment=0.3,
+        ),
+        NewsItem(
+            title="Résultats trimestriels mitigés dans la tech",
+            source="mock",
+            published_at=at(4),
+            relevance=0.5,
+            sentiment=-0.2,
+        ),
+    ]"""
