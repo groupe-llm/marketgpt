@@ -40,7 +40,9 @@ def _load_pipeline(model_name: str, device: int) -> Any:
 class FinBERTSentimentAnalyzer:
     """Score financial headlines with ``ProsusAI/finbert``."""
 
-    def __init__(self, model_name: str = DEFAULT_MODEL, *, device: int = -1, max_characters: int = 2_000) -> None:
+    def __init__(
+            self, model_name: str = DEFAULT_MODEL, *, device: int = -1, max_characters: int = 2_000
+    ) -> None:
         if not model_name.strip():
             raise ValueError("model_name must not be empty")
         if max_characters < 1:

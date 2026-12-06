@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import datetime
-import math
 
 
 class TextualContextModelError(ValueError):
@@ -90,7 +90,9 @@ class SentimentAggregate:
             raise TextualContextModelError("symbol and timezone-aware as_of are required")
         if self.window_days < 1 or self.article_count < 0:
             raise TextualContextModelError("window_days and article_count are invalid")
-        if not all(math.isfinite(v) and -1 <= v <= 1 for v in (self.mean_score, self.weighted_score)):
+        if not all(
+            math.isfinite(v) and -1 <= v <= 1 for v in (self.mean_score, self.weighted_score)
+        ):
             raise TextualContextModelError("aggregate scores must be in [-1, 1]")
         if self.positive_count + self.neutral_count + self.negative_count != self.article_count:
             raise TextualContextModelError("sentiment counts must match article_count")
