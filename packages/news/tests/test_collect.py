@@ -90,7 +90,6 @@ def news_file(tmp_path):
 
 
 def test_get_news_reads_collected_file_without_future(news_file, monkeypatch):
-    monkeypatch.setenv("MARKETGPT_NEWS", "guardian")
     monkeypatch.setenv("MARKETGPT_NEWS_FILE", str(news_file))
     titles = [i.title for i in get_news("SPY", date(2025, 6, 12)).items]
     assert titles == ["Wall Street slides on tariff fears", "Fed holds rates steady"]

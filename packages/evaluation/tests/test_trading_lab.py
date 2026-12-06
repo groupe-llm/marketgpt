@@ -3,14 +3,57 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from marketgpt_eval import lab
 from marketgpt_eval.portfolio import Account, Allocation
-from marketgpt_eval.tape import Article, Forecast, digest, sessions, tape, times
+from marketgpt_eval.tape import Article, Bar, Forecast, Tape, digest, sessions, times
 from pydantic import ValidationError
+
+
+def make_feed():
+    """Archive de test : neuf séances de juin 2025 aux prix fixés."""
+    bars = [
+        Bar(
+            session=d,
+            open=100 + i,
+            close=100 + i + (1 if i % 2 else -0.5),
+            available_at=times(d)[1],
+        )
+        for i, d in enumerate(sessions(date(2025, 6, 2), date(2025, 6, 13)))
+    ]
+    return Tape(
+        symbol="SPY",
+        kind="archive",
+        methodology="raw-price-return-no-splits",
+        source="test double",
+        version="test-1",
+        bars=bars,
+    )
+
+
+def policy(snapshot, engine):
+    """Doublure du modèle : achète 50 % puis conserve."""
+    exposure = snapshot["exposure"]
+    return Allocation(
+        action="buy" if exposure == 0 else "hold",
+        target=0.5 if exposure == 0 else exposure,
+        direction="up",
+        justification="test",
+        evidence=[],
+        risks=[],
+    )
 
 
 @pytest.fixture
 def config(monkeypatch, tmp_path):
     monkeypatch.setenv("MARKETGPT_LAB_DB", str(tmp_path / "lab.db"))
-    return lab.Config(kind="fixture", start="2025-06-02", end="2025-06-13")
+    return lab.Config(start="2025-06-02", end="2025-06-13")
+
+
+@pytest.fixture
+def engine(monkeypatch):
+    feed = make_feed()
+    monkeypatch.setattr(lab, "tape", lambda: feed)
+    monkeypatch.setattr(lab, "identity", lambda _: {"model": "test-double"})
+    monkeypatch.setattr(lab, "decision", policy)
+    return feed
 
 
 def test_account():
@@ -49,7 +92,7 @@ def test_calendar():
 
 
 def test_point_in_time():
-    feed = tape("fixture")
+    feed = make_feed()
     day = feed.bars[2].session
     close = times(day)[1]
     article = Article(
@@ -85,7 +128,7 @@ def test_point_in_time():
     assert not feed.model_copy(update={"forecasts": [late]}).snapshot(day, [sha])["predictions"]
 
 
-def test_restart(config, monkeypatch):
+def test_restart(config, engine):
     run = lab.create(config)
     assert lab.step(run)
     journal = lab.inspect(run)["journal"]
@@ -112,7 +155,7 @@ def test_restart(config, monkeypatch):
     assert report["journal"]["2025-06-03"]["outcome"]["fill"] is None
 
 
-def test_invalid_output_recoverable(config, monkeypatch):
+def test_invalid_output_recoverable(config, engine, monkeypatch):
     run = lab.create(config)
 
     def invalid(*args):
@@ -128,14 +171,9 @@ def test_invalid_output_recoverable(config, monkeypatch):
     assert lab.inspect(run)["status"] == "completed"
 
 
-def test_forward_clock(config, monkeypatch):
-    feed = tape("fixture").model_copy(update={"kind": "archive"})
-    monkeypatch.setattr(lab, "tape", lambda _: feed)
-    monkeypatch.setattr(lab, "identity", lambda _: {"model": "test-double"})
-    original = lab.decision
-    monkeypatch.setattr(
-        lab, "decision", lambda snapshot, engine: original(snapshot, {"model": "fixture-policy-v1"})
-    )
+def test_forward_clock(config, engine, monkeypatch):
+    feed = engine
+    monkeypatch.setattr(lab, "tape", lambda: feed)
 
     class Clock(datetime):
         instant = times("2025-06-02")[1]
@@ -145,7 +183,7 @@ def test_forward_clock(config, monkeypatch):
             return cls.instant
 
     monkeypatch.setattr(lab, "datetime", Clock)
-    run = lab.create(config.model_copy(update={"kind": "archive", "mode": "forward"}))
+    run = lab.create(config.model_copy(update={"mode": "forward"}))
     assert not lab.step(run)
     Clock.instant += timedelta(minutes=15)
     assert lab.step(run)
@@ -185,7 +223,7 @@ def test_ollama_adapter_uses_only_snapshot_and_pins_digest(config, monkeypatch):
     monkeypatch.setattr(OllamaClient, "from_env", classmethod(lambda cls: client))
     identity = {"model": "qwen3:8b", "digest": "test-double-only"}
     monkeypatch.setattr(lab, "identity", lambda _: identity)
-    snap = tape("fixture").snapshot(date(2025, 6, 3))
+    snap = make_feed().snapshot(date(2025, 6, 3))
     snap["exposure"] = 0
     assert lab.decision(snap, identity).action == "hold"
     import json
@@ -196,9 +234,9 @@ def test_ollama_adapter_uses_only_snapshot_and_pins_digest(config, monkeypatch):
         lab.decision(snap, {**identity, "digest": "different"})
 
 
-def test_failure_history_survives_resume(tmp_path, monkeypatch):
+def test_failure_history_survives_resume(tmp_path, monkeypatch, engine):
     monkeypatch.setenv("MARKETGPT_LAB_DB", str(tmp_path / "fail.sqlite3"))
-    run = lab.create(lab.Config(kind="fixture", start="2025-06-02", end="2025-06-04"))
+    run = lab.create(lab.Config(start="2025-06-02", end="2025-06-04"))
     with monkeypatch.context() as patch:
 
         def unavailable(*_):

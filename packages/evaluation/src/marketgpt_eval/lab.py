@@ -40,7 +40,7 @@ def prompt_version(engine):
 
 
 class Config(Model):
-    kind: Literal["fixture", "archive"]
+    kind: Literal["archive"] = "archive"
     variant: Literal["original", "specialized"] | None = None
     mode: Literal["historical", "forward"] = "historical"
     start: date
@@ -53,8 +53,6 @@ class Config(Model):
     def valid(self):
         if self.end <= self.start:
             raise ValueError("Select at least two sessions")
-        if self.mode == "forward" and self.kind != "archive":
-            raise ValueError("Forward mode requires archived real observations")
         return self
 
 
@@ -97,7 +95,7 @@ def identity(client):
 
 
 def create(cfg: Config, *, frozen_feed: Tape | None = None):
-    feed = frozen_feed if frozen_feed is not None else tape(cfg.kind)
+    feed = frozen_feed if frozen_feed is not None else tape()
     days = sessions(cfg.start, cfg.end)
     if len(days) < 2:
         raise ValueError("At least two XNYS sessions required")
@@ -112,17 +110,7 @@ def create(cfg: Config, *, frozen_feed: Tape | None = None):
         raise ValueError("First forward decision window has expired")
     from .training.runtime import identity as variant_identity
 
-    if cfg.variant and cfg.kind != "archive":
-        raise ValueError("Qwen variants require real archive data")
-    engine = (
-        variant_identity(cfg.variant)
-        if cfg.variant
-        else (
-            {"model": "fixture-policy-v1"}
-            if cfg.kind == "fixture"
-            else identity(OllamaClient.from_env())
-        )
-    )
+    engine = variant_identity(cfg.variant) if cfg.variant else identity(OllamaClient.from_env())
     raw = feed.model_dump(mode="json")
     revision = subprocess.run(
         ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=False
@@ -137,9 +125,7 @@ def create(cfg: Config, *, frozen_feed: Tape | None = None):
         source=feed.source,
         calendar="XNYS",
         created=datetime.now(UTC).isoformat(),
-        provenance="Fixture"
-        if cfg.kind == "fixture"
-        else "Installed weights' pre-period provenance unverified",
+        provenance="Installed weights' pre-period provenance unverified",
     )
     run = uuid4().hex
     with database() as db:
@@ -183,16 +169,6 @@ def decision(snapshot, engine):
         from .training.runtime import lab_allocation
 
         return lab_allocation(snapshot, engine)
-    exposure = snapshot["exposure"]
-    if engine == {"model": "fixture-policy-v1"}:
-        return Allocation(
-            action="buy" if exposure == 0 else "hold",
-            target=0.5 if exposure == 0 else exposure,
-            direction="up",
-            justification="Décision pédagogique déterministe.",
-            evidence=["fixture"],
-            risks=["données synthétiques"],
-        )
     client = OllamaClient.from_env()
     if identity(client) != engine:
         raise ValueError("Ollama model or settings changed since experiment creation")
@@ -231,7 +207,7 @@ def step(run):
         pending = event(db, run, day, "decision")
         if forward and now < (times(following)[0] if pending else cutoff):
             return False
-        feed = tape("archive") if forward else frozen_tape(row["feed"])
+        feed = tape() if forward else frozen_tape(row["feed"])
         previous = event(db, run, days[index - 1], "outcome") if index else None
         account = Account(**previous["account"]) if previous else Account(cash=cfg.initial)
         benchmark = Account(**previous["passive"]) if previous else Account(cash=cfg.initial)

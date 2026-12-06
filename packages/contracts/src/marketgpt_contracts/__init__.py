@@ -16,7 +16,6 @@ from .models import (
     PricePoint,
     Query,
 )
-from .settings import use_mock
 
 __all__ = [
     "DEFAULT_HORIZON_DAYS",
@@ -38,5 +37,4 @@ __all__ = [
     "NewsItem",
     "PricePoint",
     "Query",
-    "use_mock",
 ]

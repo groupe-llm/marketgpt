@@ -11,7 +11,7 @@ from .data import generate, read, save, validate, verified
 
 def audit(root):
     manifest = read(root / "manifest.json")
-    feed = tape("archive")
+    feed = tape()
     if manifest["archive_sha"] != digest(feed.model_dump(mode="json")):
         raise ValueError("Source archive changed")
     built = generate(manifest["protocol"], feed, manifest["receipts"])

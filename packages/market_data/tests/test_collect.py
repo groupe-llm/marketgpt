@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 import pandas as pd
 import pytest
 from marketgpt_market_data import collect
-from marketgpt_market_data.api import _load_real_series
+from marketgpt_market_data.api import _load_series
 
 SESSIONS = [date(2025, 11, d) for d in (24, 25, 26, 28)]  # 27 = Thanksgiving, 28 = séance écourtée
 
@@ -54,25 +54,29 @@ def test_real_series_reads_csv(tmp_path, monkeypatch):
     path = tmp_path / "spy.csv"
     frame().to_csv(path)
     monkeypatch.setenv("MARKETGPT_SPY_CSV", str(path))
-    assert _load_real_series("SPY", date(2025, 11, 26)) == [
+    assert _load_series("SPY", date(2025, 11, 26)) == [
         (SESSIONS[0], 101.0),
         (SESSIONS[1], 102.0),
         (SESSIONS[2], 103.0),
     ]
 
 
-def test_market_data_switch_keeps_news_synthetic(tmp_path, monkeypatch):
+def test_market_data_reads_the_collected_csv(tmp_path, monkeypatch):
     from marketgpt_market_data.api import get_market_data
-    from marketgpt_news import get_news
 
     path = tmp_path / "spy.csv"
     frame().to_csv(path)
     monkeypatch.setenv("MARKETGPT_SPY_CSV", str(path))
-    monkeypatch.setenv("MARKETGPT_MARKET_DATA", "yahoo")
-    monkeypatch.delenv("MARKETGPT_MOCK", raising=False)
-    with pytest.raises(ValueError, match="au moins"):  # lit bien le CSV réel, pas la série mock
-        get_market_data("SPY", SESSIONS[-1])  # 4 séances < 51
-    assert get_news("SPY", SESSIONS[-1]).items[0].source == "mock"
+    with pytest.raises(ValueError, match="au moins"):  # lit bien ce CSV : 4 séances < 51
+        get_market_data("SPY", SESSIONS[-1])
+
+
+def test_missing_csv_explains_how_to_collect(tmp_path, monkeypatch):
+    from marketgpt_market_data.api import get_market_data
+
+    monkeypatch.setenv("MARKETGPT_SPY_CSV", str(tmp_path / "absent.csv"))
+    with pytest.raises(FileNotFoundError, match="marketgpt_market_data.collect"):
+        get_market_data("SPY", SESSIONS[-1])
 
 
 def test_archive_rejects_truncated_edges_and_splits():

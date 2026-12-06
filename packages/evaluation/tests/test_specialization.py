@@ -26,7 +26,7 @@ def study(tmp_path, monkeypatch):
     )
     feed = Tape(
         symbol="SPY",
-        kind="fixture",
+        kind="archive",
         methodology="raw-price-return-no-splits",
         version="test",
         source="synthetic test double",
@@ -39,8 +39,8 @@ def study(tmp_path, monkeypatch):
         "test": ["2025-03-01", "2025-03-31"],
     }
     for module in (data, evaluate, lab):
-        monkeypatch.setattr(module, "tape", lambda _: feed)
-    monkeypatch.setattr("marketgpt_eval.training.validate.tape", lambda _: feed)
+        monkeypatch.setattr(module, "tape", lambda: feed)
+    monkeypatch.setattr("marketgpt_eval.training.validate.tape", lambda: feed)
     data.save(tmp_path / "protocol", protocol)
     root = tmp_path / "dataset"
     data.build(tmp_path / "protocol", root)

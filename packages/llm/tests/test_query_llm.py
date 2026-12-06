@@ -4,7 +4,7 @@ import json
 from datetime import date
 
 from marketgpt_contracts import Action, DecisionReply, MessageReply
-from marketgpt_llm import FakeLLM, Intent, answer, parse_query, reply, understand
+from marketgpt_llm import Intent, answer, parse_query, reply, understand
 from marketgpt_llm.query_parser import MAX_REACTION_CHARS, QUERY_SCHEMA
 
 TODAY = date(2026, 12, 4)  # un vendredi
@@ -120,9 +120,16 @@ def test_missing_or_unknown_intent_means_decision():
         assert understand("SPY ?", TODAY, llm=StructuredLLM(fields)).intent is Intent.DECISION
 
 
+class PlainLLM:
+    """Client sans `complete_json` : il ne sait pas classer l'intention."""
+
+    def complete(self, messages):
+        return json.dumps({"action": "hold", "confidence": 0.5, "justification": "test"})
+
+
 def test_without_structured_llm_everything_is_a_decision():
-    assert understand("Hello", TODAY, llm=FakeLLM()).intent is Intent.DECISION
-    assert isinstance(reply("Hello", today=TODAY, llm=FakeLLM()), DecisionReply)
+    assert understand("Hello", TODAY, llm=PlainLLM()).intent is Intent.DECISION
+    assert isinstance(reply("Hello", today=TODAY, llm=PlainLLM()), DecisionReply)
 
 
 def test_the_llm_sentence_opens_the_message():

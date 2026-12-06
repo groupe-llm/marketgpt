@@ -10,16 +10,16 @@ npm ci
 npm run dev:app -w apps/web
 ```
 
-Ouvrir http://localhost:5173. L'API et son schéma OpenAPI sont sur http://localhost:8000/docs. Le chat conserve ses routes, son historique et son mode de démonstration. La carte d'une décision ouvre les observations à sa date. L'onglet Intelligence interroge séparément les modules marché et actualités pour que la panne d'une source reste visible. Les observations du mode équipe sont datées au jour selon son contrat existant. L'archive du laboratoire utilise des instants précis.
+Ouvrir http://localhost:5173. L'API et son schéma OpenAPI sont sur http://localhost:8000/docs. Le chat conserve ses routes et son historique. Les sources (cours, actualités, archive, Ollama) doivent être branchées au préalable, voir le [guide des données](donnees.md). La carte d'une décision ouvre les observations à sa date. L'onglet Intelligence interroge séparément les modules marché et actualités pour que la panne d'une source reste visible. Les observations du mode équipe sont datées au jour selon son contrat existant. L'archive du laboratoire utilise des instants précis.
 
 ## Parcours en trois minutes
 
 1. Dans Market Assistant, demander « SPY au 2025-06-03, j'achète ou je vends ? ». La carte indique la date, l'horizon et la confiance déclarée.
-2. Ouvrir les observations depuis la carte. Montrer la source, une clôture sur le graphique et l'heure d'un article. Le mode par défaut affiche des données synthétiques. La synthèse facultative demande un serveur Ollama.
-3. Dans Trading Lab, sélectionner une expérience déjà exécutée. Pour préparer la salle hors ligne, démarrer une fois la fixture intégrée, laisser ses neuf décisions se terminer, puis recharger la page.
+2. Ouvrir les observations depuis la carte. Montrer la source, une clôture sur le graphique et l'heure d'un article. Les observations lisent les fichiers collectés ; la synthèse facultative demande un serveur Ollama.
+3. Dans Trading Lab, sélectionner une expérience déjà exécutée. Pour préparer la salle hors ligne, exécuter à l'avance une expérience courte sur l'archive (`MARKETGPT_ARCHIVE`) avec Ollama, laisser ses décisions se terminer, puis recharger la page.
 4. Comparer les deux courbes. Les points d'exécution signalent les mouvements de parts. Sélectionner la première séance dans le journal, examiner le contexte exact, la direction prévue et la cible d'allocation.
 5. Révéler le résultat. Expliquer le décalage entre la clôture du 2 juin et l'ouverture du 3 juin, puis l'effet des frais. La lecture accélérée parcourt les enregistrements existants sans rappeler le modèle.
-6. Exporter le JSON. Une fixture démontre le mécanisme. Seule une expérience identifiée par les poids et des données réelles peut renseigner sur Qwen.
+6. Exporter le JSON. Seule une expérience identifiée par les poids et des données réelles peut renseigner sur Qwen.
 
 ## Architecture et frontières
 
@@ -43,7 +43,7 @@ uv run python -c "import json; from marketgpt_eval.tape import Tape; print(json.
 
 ## Poids, gel et expérience
 
-Le client du dépôt demande par défaut `qwen3:8b`. Définir `OLLAMA_HOST`, `MARKETGPT_LLM_MODEL` et, pour le chat réel, `MARKETGPT_LLM=ollama`. Pour ses expériences réelles, le laboratoire appelle explicitement Ollama, même si le chat utilise le mode pédagogique. Le contexte est envoyé au format JSON sans outils externes. Le nom, le digest des tags, la température, le contexte et le paramètre de réflexion sont enregistrés. Le digest est revérifié autour de chaque inférence. La température par défaut est zéro et aucune graine explicite n'est imposée par le client de l'équipe. Archiver également la version du serveur et la fiche des poids avant l'étude finale.
+Le client du dépôt demande par défaut `qwen3:8b`. Définir `OLLAMA_HOST` et `MARKETGPT_LLM_MODEL`. Le chat et le laboratoire appellent tous deux Ollama. Le contexte est envoyé au format JSON sans outils externes. Le nom, le digest des tags, la température, le contexte et le paramètre de réflexion sont enregistrés. Le digest est revérifié autour de chaque inférence. La température par défaut est zéro et aucune graine explicite n'est imposée par le client de l'équipe. Archiver également la version du serveur et la fiche des poids avant l'étude finale.
 
 L'annonce originale de Qwen3 date du 29 avril 2025 ([Qwen Team](https://qwenlm.github.io/blog/qwen3/)). Le tag local peut pointer vers une quantification ou un dérivé ultérieur. Conserver une preuve datée reliant **le digest exact** au modèle disponible avant l'expérience et vérifier les adaptations éventuelles. Le manifeste qualifie cette provenance comme non vérifiée. Aucune date exacte de fin d'entraînement n'est établie ici.
 
@@ -92,7 +92,7 @@ npm ci
 npm run build -w apps/web
 ```
 
-Rejouer les six étapes de démonstration. Vérifier le fonctionnement du chat, la présence du marquage synthétique, les timestamps et la concordance entre export et journal. Avant toute conclusion sur Qwen, comparer l'archive et le digest à des preuves externes et effectuer le smoke réel. La livraison inclut les interfaces et le scheduler local ; l'activation d'un collecteur, d'un serveur Ollama et d'une tâche permanente reste à effectuer sur l'hôte de l'équipe.
+Rejouer les six étapes de démonstration. Vérifier le fonctionnement du chat, les sources affichées, les timestamps et la concordance entre export et journal. Avant toute conclusion sur Qwen, comparer l'archive et le digest à des preuves externes et effectuer le smoke réel. La livraison inclut les interfaces et le scheduler local ; l'activation d'un collecteur, d'un serveur Ollama et d'une tâche permanente reste à effectuer sur l'hôte de l'équipe.
 
 ### Captures du parcours testé
 

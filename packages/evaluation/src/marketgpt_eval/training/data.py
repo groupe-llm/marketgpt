@@ -195,7 +195,7 @@ def validate(rows):
 
 
 def build(protocol_path, output, receipts_path=None):
-    feed = tape("archive")
+    feed = tape()
     protocol = read(protocol_path)
     receipts = read(receipts_path) if receipts_path else {}
     rows = generate(protocol, feed, receipts)

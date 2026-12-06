@@ -21,7 +21,7 @@ def evaluate(output, baseline=False, allow_reconstructed=False):
     manifest = read(cfg.dataset / "manifest.json") if baseline else frozen_manifest(cfg)
     split = "validation" if baseline else "test"
     rows = verified(cfg.dataset, split)
-    feed = tape("archive")
+    feed = tape()
     if digest(feed.model_dump(mode="json")) != manifest["archive_sha"]:
         raise ValueError("Evaluation archive differs from frozen dataset")
     reconstructed = feed.source.startswith("Yahoo Finance via yfinance")
