@@ -37,6 +37,8 @@ pnpm-debug.log*
 # ---------- Données / caches
 data/cache/
 data/raw/
+data/archive/
+data/news/
 *.parquet
 *.sqlite
 *.db
@@ -54,3 +56,9 @@ data/raw/
 Thumbs.db
 desktop.ini
 $RECYCLE.BIN/
+*.sqlite3
+*.sqlite3-shm
+*.sqlite3-wal
+data/training/
+*.safetensors
+data/SHA256SUMS

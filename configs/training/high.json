@@ -1,0 +1,24 @@
+{
+  "base": "Qwen/Qwen3-8B",
+  "revision": "90bb9b8a6d426ebaed1861fda9e5435d2f0984c0",
+  "dataset": "data/training/pilot",
+  "output": "data/training/adapter-high",
+  "max_length": 2048,
+  "lr": 0.0001,
+  "epochs": 2,
+  "batch": 2,
+  "accumulation": 8,
+  "rank": 16,
+  "alpha": 32,
+  "dropout": 0.05,
+  "modules": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj"
+  ],
+  "nf4": false,
+  "precision": "auto",
+  "seed": 42,
+  "interval": 10
+}

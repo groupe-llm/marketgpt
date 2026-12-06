@@ -10,12 +10,14 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "httpx>=0.27",
+    "marketgpt-eval",
 ]
 
 [tool.uv.sources]
 marketgpt-contracts = { workspace = true }
 marketgpt-llm = { workspace = true }
 marketgpt-decision = { workspace = true }
+marketgpt-eval = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

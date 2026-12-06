@@ -1,5 +1,16 @@
-from .clients import FakeLLM, get_client
-from .pipeline import answer, decide
-from .query_parser import parse_query
+from .clients import LLMUnavailableError, OllamaClient, get_client
+from .pipeline import answer, decide, reply
+from .query_parser import Intent, Understanding, parse_query, understand
 
-__all__ = ["FakeLLM", "answer", "decide", "get_client", "parse_query"]
+__all__ = [
+    "Intent",
+    "LLMUnavailableError",
+    "OllamaClient",
+    "Understanding",
+    "answer",
+    "decide",
+    "get_client",
+    "parse_query",
+    "reply",
+    "understand",
+]

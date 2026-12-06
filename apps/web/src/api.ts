@@ -10,8 +10,14 @@ export interface Decision {
   confidence: number // 0..1
   justification: string
   key_factors: string[]
+  displaySource?: string // legacy UI metadata, kept for saved conversations
   disclaimer: string
 }
+
+// Miroir de `DecisionReply | MessageReply` (= `ChatReply` côté Python) : réponse de /api/chat.
+export type ChatReply =
+  | { kind: 'decision'; decision: Decision }
+  | { kind: 'message'; text: string }
 
 export const ACTION_LABELS: Record<Action, string> = {
   buy: 'Acheter',
@@ -19,10 +25,10 @@ export const ACTION_LABELS: Record<Action, string> = {
   hold: 'Conserver',
 }
 
-export async function ask(question: string): Promise<Decision> {
+async function post<T>(path: string, question: string): Promise<T> {
   let res: Response
   try {
-    res = await fetch('/api/ask', {
+    res = await fetch(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ question }),
@@ -41,4 +47,14 @@ export async function ask(question: string): Promise<Decision> {
     )
   }
   return res.json()
+}
+
+/** Toujours une décision (route d'origine). */
+export function ask(question: string): Promise<Decision> {
+  return post<Decision>('/api/ask', question)
+}
+
+/** Une décision, ou un message quand la question n'appelle pas de décision. */
+export function chat(question: string): Promise<ChatReply> {
+  return post<ChatReply>('/api/chat', question)
 }
