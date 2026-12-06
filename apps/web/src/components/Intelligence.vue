@@ -117,10 +117,7 @@ const agreement = computed(() => {
     <p v-if="busy" role="status">Chargement des observations…</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="snapshot"
-      ><p class="notice" v-if="snapshot.kind === 'fixture'">
-        Données synthétiques · démonstration pédagogique
-      </p>
-      <p v-for="issue in snapshot.issues" :key="issue" role="alert">
+      ><p v-for="issue in snapshot.issues" :key="issue" role="alert">
         {{ issue }}
       </p>
       <div class="kpis">

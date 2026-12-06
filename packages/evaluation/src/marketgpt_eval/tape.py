@@ -93,7 +93,7 @@ class Opening(Model):
 
 class Tape(Model):
     symbol: Literal["SPY"]
-    kind: Literal["fixture", "archive"]
+    kind: Literal["archive"]
     methodology: Literal["raw-price-return-no-splits"]
     source: str = Field(min_length=1)
     version: str = Field(min_length=1)
@@ -144,33 +144,11 @@ class Tape(Model):
         )
 
 
-def tape(kind):
-    if kind == "archive":
-        path = os.getenv("MARKETGPT_ARCHIVE")
-        if not path:
-            raise ValueError("MARKETGPT_ARCHIVE absent : archive horodatée requise")
-        feed = Tape.model_validate_json(Path(path).read_bytes())
-        if feed.kind != "archive":
-            raise ValueError("Scientific runs require archive data")
-        return feed
-    days = sessions(date(2025, 6, 2), date(2025, 6, 13))
-    bars = [
-        Bar(
-            session=d,
-            open=100 + i,
-            close=100 + i + (1 if i % 2 else -0.5),
-            available_at=times(d)[1],
-        )
-        for i, d in enumerate(days)
-    ]
-    return Tape(
-        symbol="SPY",
-        kind="fixture",
-        methodology="raw-price-return-no-splits",
-        source="Série pédagogique synthétique",
-        version="fixture-1",
-        bars=bars,
-    )
+def tape():
+    path = os.getenv("MARKETGPT_ARCHIVE")
+    if not path:
+        raise ValueError("MARKETGPT_ARCHIVE absent : archive horodatée requise")
+    return Tape.model_validate_json(Path(path).read_bytes())
 
 
 def approved_models():

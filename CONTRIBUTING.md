@@ -25,5 +25,7 @@ Committer `uv.lock` et `package-lock.json` (à la racine).
 
 ## Tests
 
-Chaque package a son dossier `tests/`. Les tests doivent passer **avec les mocks**
-(`MARKETGPT_MOCK=1`, valeur par défaut) : pas d'appel réseau ni de clé d'API en CI.
+Chaque package a son dossier `tests/`. Les tests tournent hors ligne : pas d'appel réseau, de
+clé d'API ni d'Ollama en CI. Le code applicatif ne contient aucune donnée factice ; les tests
+utilisent des doublures (fichiers de cours et d'actualités du `conftest.py` racine, faux clients
+LLM définis dans les tests).

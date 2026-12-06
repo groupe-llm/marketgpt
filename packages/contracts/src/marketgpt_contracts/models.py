@@ -62,7 +62,7 @@ class MarketData(BaseModel):
     close: float = Field(gt=0, description="Dernière clôture connue à as_of")
     indicators: Indicators
     history: list[PricePoint] = Field(default_factory=list, description="Clôtures récentes ≤ as_of")
-    source: str = Field(description="Ex : 'mock', 'yfinance', 'alphavantage'")
+    source: str = Field(description="Ex : 'yahoo'")
 
     @model_validator(mode="after")
     def _no_future_leak(self) -> MarketData:

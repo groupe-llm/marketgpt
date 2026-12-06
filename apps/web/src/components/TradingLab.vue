@@ -12,10 +12,10 @@ import {
 import ResearchChart from './ResearchChart.vue'
 const panel = ref<'portfolio' | 'models'>('portfolio')
 const config = reactive<Config>({
-  kind: 'fixture',
+  kind: 'archive',
   mode: 'historical',
-  start: '2025-06-02',
-  end: '2025-06-13',
+  start: '2025-06-01',
+  end: '2026-11-30',
   initial: 10000,
   fee_bps: 5,
   slip_bps: 2,
@@ -44,19 +44,6 @@ const status: Record<string, string> = {
   paused: 'En pause',
   cancelled: 'Annulée',
 }
-watch(
-  () => config.kind,
-  (k) => {
-    if (k === 'fixture') {
-      config.mode = 'historical'
-      config.start = '2025-06-02'
-      config.end = '2025-06-13'
-    } else {
-      config.start = '2025-06-01'
-      config.end = '2026-11-30'
-    }
-  },
-)
 async function load() {
   history.value = await research<RunInfo[]>('runs')
   if (!id.value && history.value.length) id.value = history.value[0].id
@@ -147,7 +134,7 @@ async function play() {
         >Expériences enregistrées<select v-model="id">
           <option v-if="!history.length" value="">Aucune expérience</option>
           <option v-for="r in history" :key="r.id" :value="r.id">
-            {{ r.config.kind === 'fixture' ? 'Fixture' : 'SPY' }} ·
+            SPY ·
             {{ r.config.start }} · {{ r.id.slice(0, 6) }} ·
             {{ status[r.status] }}
           </option>
@@ -164,17 +151,9 @@ async function play() {
       <summary>Configurer une expérience</summary>
       <form class="filters" @submit.prevent="command('start')">
         <label
-          >Données<select v-model="config.kind">
-            <option value="fixture">Fixture pédagogique · données simulées</option>
-            <option value="archive">Archive réelle + Ollama</option>
-          </select></label
-        >
-        <label
           >Mode<select v-model="config.mode">
             <option value="historical">Replay historique</option>
-            <option v-if="config.kind === 'archive'" value="forward">
-              Test prospectif
-            </option>
+            <option value="forward">Test prospectif</option>
           </select></label
         >
         <label>Début<input type="date" required v-model="config.start" /></label
@@ -236,10 +215,6 @@ async function play() {
           >Exporter JSON</a
         >
       </div>
-      <p class="notice" v-if="run.config.kind === 'fixture'">
-        Fixture · prix synthétiques et décisions déterministes. Cette exécution
-        teste le logiciel.
-      </p>
       <p v-if="run.error" role="alert">{{ run.error }}</p>
       <div class="kpis">
         <div>

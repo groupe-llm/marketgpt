@@ -6,7 +6,7 @@ import urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
-from marketgpt_llm import FakeLLM, LLMUnavailableError, OllamaClient, get_client
+from marketgpt_llm import LLMUnavailableError, OllamaClient, get_client
 from marketgpt_llm.clients import normalize_host
 
 MESSAGES = [{"role": "user", "content": "SPY ?"}]
@@ -65,19 +65,13 @@ def test_failures_are_explained(response, message):
         client.complete(MESSAGES)
 
 
-def test_get_client_follows_env(monkeypatch):
-    monkeypatch.delenv("MARKETGPT_LLM", raising=False)
-    assert isinstance(get_client(), FakeLLM)
-    monkeypatch.setenv("MARKETGPT_LLM", "Ollama")
+def test_get_client_is_ollama_configured_by_env(monkeypatch):
     monkeypatch.setenv("OLLAMA_HOST", "0.0.0.0:11500/")
     monkeypatch.setenv("MARKETGPT_LLM_MODEL", "qwen3:4b")
     monkeypatch.setenv("MARKETGPT_NUM_CTX", "4096")
     client = get_client()
     assert isinstance(client, OllamaClient)
     assert (client.host, client.model, client.num_ctx) == ("http://0.0.0.0:11500", "qwen3:4b", 4096)
-    monkeypatch.setenv("MARKETGPT_LLM", "gpt")
-    with pytest.raises(NotImplementedError, match="ollama"):
-        get_client()
 
 
 def test_normalize_host():

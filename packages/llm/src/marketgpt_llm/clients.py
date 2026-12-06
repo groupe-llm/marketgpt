@@ -1,9 +1,6 @@
-"""Clients LLM. Tâche 3 : le modèle retenu est Qwen3-8B, servi par Ollama.
+"""Client LLM. Tâche 3 : le modèle retenu est Qwen3-8B, servi par Ollama.
 
-Choix du client dans `.env` :
-
-- `MARKETGPT_LLM=fake` (défaut) : `FakeLLM`, règles simples sur le RSI, pour les tests et la CI.
-- `MARKETGPT_LLM=ollama` : `OllamaClient`, qui appelle un serveur Ollama par HTTP.
+`get_client()` renvoie un `OllamaClient`, qui appelle un serveur Ollama par HTTP.
 
 Variables lues par `OllamaClient.from_env()` (toutes facultatives) :
 
@@ -28,7 +25,6 @@ from typing import Any
 
 from marketgpt_contracts import LLMClient, Message
 
-_RSI = re.compile(r"rsi_14:\s*([0-9.]+)")
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
 
 DEFAULT_HOST = "http://localhost:11434"
@@ -37,27 +33,6 @@ DEFAULT_NUM_CTX = 16384
 DEFAULT_TIMEOUT = 120.0
 
 Transport = Callable[[str, dict[str, Any], float], dict[str, Any]]
-
-
-class FakeLLM:
-    """Faux LLM à règles (RSI) pour tester le pipeline sans clé d'API ni coût.
-
-    Sert aussi de baseline "naïve" pour l'évaluation.
-    """
-
-    def complete(self, messages: list[Message]) -> str:
-        m = _RSI.search(messages[-1]["content"])
-        rsi = float(m[1]) if m else 50.0
-        if rsi > 70:
-            action, why = "sell", f"RSI élevé ({rsi:.0f}) : marché suracheté."
-        elif rsi < 30:
-            action, why = "buy", f"RSI bas ({rsi:.0f}) : marché survendu."
-        else:
-            action, why = "hold", f"RSI neutre ({rsi:.0f}) : pas de signal clair."
-        return json.dumps(
-            {"action": action, "confidence": 0.5, "justification": why, "key_factors": ["RSI"]},
-            ensure_ascii=False,
-        )
 
 
 class LLMUnavailableError(RuntimeError):
@@ -165,9 +140,4 @@ class OllamaClient:
 
 
 def get_client() -> LLMClient:
-    name = os.getenv("MARKETGPT_LLM", "fake").strip().lower()
-    if name == "fake":
-        return FakeLLM()
-    if name == "ollama":
-        return OllamaClient.from_env()
-    raise NotImplementedError(f"Client LLM inconnu : {name!r} (attendu : 'fake' ou 'ollama')")
+    return OllamaClient.from_env()

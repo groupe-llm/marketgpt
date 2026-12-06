@@ -4,7 +4,6 @@ from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
-from marketgpt_contracts import use_mock
 from marketgpt_eval import lab
 from marketgpt_eval.tape import approved_models, calendar, tape
 from marketgpt_market_data import get_market_data
@@ -16,10 +15,10 @@ router = APIRouter(prefix="/api/research")
 
 
 @router.get("/intelligence", response_model=Observation, response_model_exclude_none=True)
-def intelligence(day: date, source: Literal["team", "archive", "fixture"] = "team"):
-    if source != "team":
+def intelligence(day: date, source: Literal["team", "archive"] = "team"):
+    if source == "archive":
         try:
-            feed = tape(source)
+            feed = tape()
             session = calendar().date_to_session(str(day), direction="previous").date()
             return feed.snapshot(session, approved_models())
         except (ValueError, OSError) as exc:
@@ -27,7 +26,7 @@ def intelligence(day: date, source: Literal["team", "archive", "fixture"] = "tea
     result = dict(
         instrument="SPY",
         cutoff=str(day),
-        kind="fixture" if use_mock() else "team",
+        kind="team",
         history=[],
         news=[],
         predictions=[],
@@ -96,7 +95,7 @@ def control(run: str, action: Literal["resume", "pause", "cancel"], tasks: Backg
 
 
 @router.post("/synthesis")
-def synthesis(day: date, source: Literal["team", "archive", "fixture"] = "team"):
+def synthesis(day: date, source: Literal["team", "archive"] = "team"):
     import json
 
     from marketgpt_llm.clients import LLMUnavailableError, OllamaClient
@@ -160,7 +159,7 @@ def interpret(day: date, model: Literal["original", "specialized", "both"] = "bo
     from marketgpt_eval.training.runtime import VARIANTS, assess, configuration, identity, infer
 
     try:
-        feed = tape("archive")
+        feed = tape()
         manifest = read(configuration().dataset / "manifest.json")
         snap = feed.snapshot(
             day, manifest["protocol"].get("approved_models", []), manifest["protocol"]["test"][0]

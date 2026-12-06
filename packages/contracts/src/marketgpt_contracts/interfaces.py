@@ -1,4 +1,4 @@
-"""Signatures que chaque package doit respecter (permet d'injecter des mocks partout)."""
+"""Signatures que chaque package doit respecter (permet d'injecter des doublures en test)."""
 
 from __future__ import annotations
 

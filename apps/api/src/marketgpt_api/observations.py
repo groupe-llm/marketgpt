@@ -30,7 +30,7 @@ class Observation(BaseModel):
     cutoff: str
     source: str
     version: str | None = None
-    kind: Literal["fixture", "archive", "team"]
+    kind: Literal["archive", "team"]
     history: list[Price]
     news: list[Story]
     predictions: list[Forecast]

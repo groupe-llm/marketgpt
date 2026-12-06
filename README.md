@@ -11,7 +11,7 @@
 
 ## Lancer la démo
 
-Il faut Git, Python 3.11 ou supérieur, [uv](https://docs.astral.sh/uv/) et Node.js 22 avec npm. La démo fonctionne avec les réglages par défaut, sans clé API ni GPU.
+Il faut Git, Python 3.11 ou supérieur, [uv](https://docs.astral.sh/uv/) et Node.js 22 avec npm. L’application n’a pas de données de démonstration : elle lit les cours et actualités collectés et interroge Qwen via Ollama. Commencez par [brancher les sources](#brancher-les-sources) ; sinon, chaque écran affiche l’erreur de la source manquante.
 
 ```sh
 git clone https://github.com/groupe-llm/marketgpt.git
@@ -25,11 +25,11 @@ Ouvrez **[MarketGPT sur localhost:5173](http://localhost:5173)**. La dernière c
 
 ## Essayer les trois écrans
 
-1. **Market Assistant — obtenir une décision.** Posez la question « SPY au 2025-06-03, j’achète ou je vends ? ». La carte affiche l’action proposée, son horizon, sa justification et la source utilisée. Avec la configuration initiale, les prix sont synthétiques et la réponse suit des règles de démonstration.
+1. **Market Assistant — obtenir une décision.** Posez la question « SPY au 2025-06-03, j’achète ou je vends ? ». La carte affiche l’action proposée, son horizon, sa justification et la source utilisée.
 2. **Market Intelligence — examiner les indices.** Sur la carte, cliquez sur **Inspecter les observations**. Vous retrouvez la date de la question. Survolez la courbe pour lire une clôture, puis examinez les articles, leur provenance et les éventuels signaux de modèles.
-3. **Trading Lab — voir ce que la décision aurait donné.** Ouvrez **Configurer une expérience**, gardez **Fixture pédagogique** et cliquez sur **Démarrer**. La fixture est un scénario synthétique reproductible. Une fois les neuf séances évaluées, sélectionnez la décision du 2 juin dans le journal, lisez ce que le système savait, puis cliquez sur **Révéler le résultat observé**. L’ordre est simulé à l’ouverture du 3 juin. La courbe **SPY passif** montre ce qu’aurait donné l’achat initial de SPY suivi de sa conservation.
+3. **Trading Lab — voir ce que la décision aurait donné.** Avec `MARKETGPT_ARCHIVE` défini, ouvrez **Configurer une expérience**, choisissez une période couverte par l’archive et cliquez sur **Démarrer**. Qwen décide à chaque séance via Ollama. Sélectionnez ensuite une décision dans le journal, lisez ce que le système savait, puis cliquez sur **Révéler le résultat observé**. L’ordre est simulé à l’ouverture de la séance suivante. La courbe **SPY passif** montre ce qu’aurait donné l’achat initial de SPY suivi de sa conservation.
 
-![Trading Lab après la démo pédagogique, avec la valeur du portefeuille et la courbe de comparaison de SPY](docs/screens/lab.png)
+![Trading Lab, avec la valeur du portefeuille et la courbe de comparaison de SPY](docs/screens/lab.png)
 
 ## Du jeu de données au portefeuille
 
@@ -39,9 +39,9 @@ Ouvrez **[MarketGPT sur localhost:5173](http://localhost:5173)**. La dernière c
 
 **Exemple de lecture du journal.** Une exposition de 80 % signifie que 8 dollars sur 10 sont investis dans SPY. Si le modèle vise 50 %, il demande de vendre une partie de la position à l’ouverture suivante. La cible décrit son intention. Le journal permet ensuite de vérifier le prix obtenu, les frais et la valeur du portefeuille.
 
-## Passer aux vraies données et à Qwen
+## Brancher les sources
 
-La démo utilise des prix et des actualités synthétiques et des règles simples. Pour la faire tourner sur les vrais cours de SPY, des actualités datées et Qwen3-8B :
+L’application utilise uniquement les vrais cours de SPY, des actualités datées et Qwen3-8B. Chaque source manquante produit une erreur explicite (HTTP 503 avec la commande à lancer) :
 
 1. **Collecter les données.** Il faut une clé gratuite du [Guardian](https://open-platform.theguardian.com/access/), à placer dans `.env` sous la forme `GUARDIAN_API_KEY=...`. Puis, à la racine du dépôt :
    ```sh
@@ -54,17 +54,17 @@ La démo utilise des prix et des actualités synthétiques et des règles simple
 2. **Installer Qwen.** Installez [Ollama](https://ollama.com/download), puis lancez `ollama pull qwen3:8b` (environ 5 Go). Sans GPU NVIDIA, une réponse prend environ 2 minutes. Le [notebook Colab](notebooks/qwen-colab.ipynb) fait tourner le modèle sur un GPU gratuit et le relie à votre machine.
 3. **Lancer l’application** dans PowerShell :
    ```powershell
-   $env:MARKETGPT_MARKET_DATA = "yahoo"; $env:MARKETGPT_NEWS = "guardian"
-   $env:MARKETGPT_LLM = "ollama"; $env:MARKETGPT_LLM_TIMEOUT = "600"
+   $env:MARKETGPT_LLM_TIMEOUT = "600"
+   $env:MARKETGPT_ARCHIVE = "$PWD\data\archive\spy-point-in-time.json"
    npm run dev:app -w apps/web
    ```
-   Sous Linux ou macOS, placez les mêmes variables devant la commande (`MARKETGPT_MARKET_DATA=yahoo … npm run dev:app -w apps/web`). La carte de décision indique alors « Données fournisseur · inférence LLM ».
+   Sous Linux ou macOS, placez les mêmes variables devant la commande (`MARKETGPT_LLM_TIMEOUT=600 … npm run dev:app -w apps/web`). `OLLAMA_HOST` désigne un serveur distant si Ollama ne tourne pas en local.
 
 ## Passer de la démo à l’expérience scientifique
 
 | Votre objectif | Ce qu’il vous faut | Guide |
 |---|---|---|
-| Présenter une décision puis son résultat, y compris hors ligne | Une exécution pédagogique déjà enregistrée | [Parcours de soutenance et journal de replay](docs/trading-lab.md) |
+| Présenter une décision puis son résultat, y compris hors ligne | Une expérience déjà enregistrée dans le journal du laboratoire | [Parcours de soutenance et journal de replay](docs/trading-lab.md) |
 | Récupérer les cours SPY et les actualités historiques | uv et une clé gratuite du Guardian | [Collecter les cours SPY et les actualités](docs/donnees.md) |
 | Utiliser Qwen dans le chat | Un serveur Ollama accessible, en local, sur Colab ou sur le serveur GPU, et le modèle configuré, par défaut `qwen3:8b` | [Configurer le client LLM](packages/llm/README.md) |
 | Entraîner Qwen3-8B sur des exemples financiers | Une archive SPY horodatée, un GPU CUDA et le profil LoRA ou QLoRA adapté | [Construire le dataset, vérifier le GPU et lancer l’entraînement](docs/financial-sft.md) |
@@ -72,7 +72,7 @@ La démo utilise des prix et des actualités synthétiques et des règles simple
 
 **Ce que l’on mesure.** Le test à entrées fixes donne exactement le même dossier aux deux modèles. On peut ainsi comparer leur respect du format, les éléments qu’ils citent et la cohérence de leurs décisions. En replay, chacun gère ses propres 10 000 USD virtuels. Après un premier achat différent, leurs liquidités et leurs positions peuvent diverger. Les deux portefeuilles conservent les mêmes règles de frais, de glissement et d’exécution à l’ouverture suivante.
 
-**État des résultats.** Le dépôt fournit la chaîne d’entraînement et d’évaluation, ainsi que la collecte des données réelles. Avec la collecte de décembre 2026, le dataset validé compte 248 exemples d’entraînement, 75 de validation et 371 de test. 683 d’entre eux contiennent des actualités. La livraison initiale a vérifié deux étapes d’entraînement LoRA sur un modèle miniature en CPU. Pour présenter une performance de Qwen3-8B, il faut produire l’adaptateur sur GPU et exécuter l’évaluation sur l’archive réelle. Les valeurs de la capture ci-dessus proviennent uniquement de la fixture.
+**État des résultats.** Le dépôt fournit la chaîne d’entraînement et d’évaluation, ainsi que la collecte des données réelles. Avec la collecte de décembre 2026, le dataset validé compte 248 exemples d’entraînement, 75 de validation et 371 de test. 683 d’entre eux contiennent des actualités. La livraison initiale a vérifié deux étapes d’entraînement LoRA sur un modèle miniature en CPU. Pour présenter une performance de Qwen3-8B, il faut produire l’adaptateur sur GPU et exécuter l’évaluation sur l’archive réelle. Les valeurs de la capture ci-dessus proviennent d’une ancienne fixture de démonstration, supprimée depuis.
 
 ## Contribuer
 

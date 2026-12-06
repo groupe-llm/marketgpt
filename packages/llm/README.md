@@ -1,6 +1,6 @@
 # Tâche 3 : LLM
 
-Le modèle retenu est **Qwen3-8B**, servi par [Ollama](https://ollama.com). Le code Python ne charge aucun poids : il appelle Ollama par HTTP. Sans configuration, le pipeline utilise `FakeLLM`, si bien que les tests et la CI n'ont besoin d'aucun modèle.
+Le modèle retenu est **Qwen3-8B**, servi par [Ollama](https://ollama.com). Le code Python ne charge aucun poids : il appelle Ollama par HTTP. Il n'y a pas de modèle de remplacement : sans Ollama, l'application renvoie une erreur. Les tests et la CI utilisent des doublures définies dans les tests.
 
 ## Pourquoi Qwen3-8B
 
@@ -33,8 +33,6 @@ Un message a deux parties. La première est une phrase écrite par le modèle, d
 
 `reply()` renvoie un `ChatReply` (contrat partagé) : soit `{"kind": "decision", "decision": {...}}`, soit `{"kind": "message", "text": "..."}`. L'API l'expose sur `POST /api/chat`, utilisé par le chat web. `answer()` et `POST /api/ask` décident toujours, pour l'évaluation et les scripts.
 
-Avec `FakeLLM`, tout est traité comme une demande de décision : la détection d'intention demande le vrai modèle.
-
 Réglages fixes du client (`clients.py`) : température 0, raisonnement de Qwen3 désactivé, contexte explicite (Ollama tronque sans prévenir au-delà de 4 096 tokens sinon), sortie JSON imposée.
 
 ## Lancer avec le vrai modèle
@@ -44,12 +42,6 @@ Une seule fois :
 ```bash
 # installer Ollama : https://ollama.com/download
 ollama pull qwen3:8b        # ~5 Go ; qwen3:4b si la machine est juste
-```
-
-Dans `.env` :
-
-```
-MARKETGPT_LLM=ollama
 ```
 
 Puis, à la racine du repo :
@@ -62,7 +54,7 @@ npm run dev:app -w apps/web     # interface → http://localhost:5173
 
 Sans GPU NVIDIA, Ollama fait tourner Qwen sur le processeur. Une question prend alors environ 2 minutes, car le modèle est appelé deux fois : pour comprendre la question, puis pour décider. Le premier appel charge en plus le modèle en mémoire. Ce temps dépasse le délai par défaut de 120 s : définissez `MARKETGPT_LLM_TIMEOUT=600`.
 
-Les données envoyées au modèle sont synthétiques par défaut. Pour utiliser les vrais cours et les vraies actualités, ajoutez `MARKETGPT_MARKET_DATA=yahoo` et `MARKETGPT_NEWS=guardian` après avoir lancé la collecte du [guide des données](../../docs/donnees.md).
+Les données envoyées au modèle sont les cours et actualités collectés : lancez d'abord la collecte du [guide des données](../../docs/donnees.md).
 
 ## Utiliser un GPU gratuit (Colab ou Kaggle)
 
@@ -72,7 +64,7 @@ Le notebook [qwen-colab.ipynb](../../notebooks/qwen-colab.ipynb) installe Ollama
 2. Exécuter toutes les cellules (3 à 5 minutes). La cellule « Tunnel » affiche l'adresse du modèle.
 3. Sur votre machine, définir `OLLAMA_HOST` avec cette adresse, puis lancer l'application comme d'habitude :
    ```powershell
-   $env:OLLAMA_HOST = "https://xxxx.trycloudflare.com"; $env:MARKETGPT_LLM = "ollama"
+   $env:OLLAMA_HOST = "https://xxxx.trycloudflare.com"
    npm run dev:app -w apps/web
    ```
 
@@ -80,7 +72,7 @@ L'adresse est publique et sans mot de passe : ne la partagez pas. Elle change à
 
 ## Utiliser le serveur GPU au lieu de sa machine
 
-Ollama tourne sur `srv-fisati`, lancé sur la M40 avec `CUDA_VISIBLE_DEVICES=2 ollama serve`. Chacun ouvre un tunnel, garde `MARKETGPT_LLM=ollama` et n'installe rien :
+Ollama tourne sur `srv-fisati`, lancé sur la M40 avec `CUDA_VISIBLE_DEVICES=2 ollama serve`. Chacun ouvre un tunnel et n'installe rien :
 
 ```bash
 ssh -N -L 11434:localhost:11434 <utilisateur>@172.27.129.20
@@ -90,13 +82,12 @@ ssh -N -L 11434:localhost:11434 <utilisateur>@172.27.129.20
 
 | Variable | Défaut | Rôle |
 | --- | --- | --- |
-| `MARKETGPT_LLM` | `fake` | `fake` ou `ollama` |
 | `OLLAMA_HOST` | `http://localhost:11434` | Adresse du serveur Ollama |
 | `MARKETGPT_LLM_MODEL` | `qwen3:8b` | Modèle à utiliser |
 | `MARKETGPT_NUM_CTX` | `16384` | Taille du contexte, en tokens |
 | `MARKETGPT_LLM_TIMEOUT` | `120` | Délai maximal d'une réponse, en secondes. Mettre `600` sur CPU |
-| `MARKETGPT_MARKET_DATA` | suit `MARKETGPT_MOCK` | `yahoo` : vrais cours SPY ([guide des données](../../docs/donnees.md)) |
-| `MARKETGPT_NEWS` | suit `MARKETGPT_MOCK` | `guardian` : vraies actualités ([guide des données](../../docs/donnees.md)) |
+| `MARKETGPT_SPY_CSV` | `data/raw/spy_daily.csv` | Cours SPY collectés ([guide des données](../../docs/donnees.md)) |
+| `MARKETGPT_NEWS_FILE` | `data/news/spy-news.json` | Actualités collectées ([guide des données](../../docs/donnees.md)) |
 
 ## Erreurs fréquentes
 

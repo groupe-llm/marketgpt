@@ -1,6 +1,5 @@
-export type Source = 'fixture' | 'archive'
 export interface Config {
-  kind: Source
+  kind: 'archive'
   mode: 'historical' | 'forward'
   start: string
   end: string

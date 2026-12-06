@@ -102,15 +102,12 @@ Une nouvelle collecte donne une autre archive, avec un autre SHA-256 : ne pas la
 
 ## Utiliser les vraies données dans l'application
 
-Par défaut, l'application utilise des données synthétiques. Activez chaque source séparément :
+L'application lit uniquement les fichiers collectés. Sans eux, elle renvoie une erreur qui indique la commande de collecte à lancer :
 
-| Variable | Valeur | Effet |
+| Variable | Valeur par défaut | Effet |
 |---|---|---|
-| `MARKETGPT_MARKET_DATA` | `yahoo` | Cours lus dans `data/raw/spy_daily.csv` |
-| `MARKETGPT_NEWS` | `guardian` | Articles lus dans `data/news/spy-news.json` (7 derniers jours) |
-| `MARKETGPT_SPY_CSV`, `MARKETGPT_NEWS_FILE` | chemin | Autre emplacement des fichiers |
-
-Ces variables ont priorité sur `MARKETGPT_MOCK`. Sans elles, `MARKETGPT_MOCK=0` active les deux sources. La carte de décision du chat indique les données utilisées : « Données synthétiques », « Cours réels · actualités synthétiques » ou « Données fournisseur ».
+| `MARKETGPT_SPY_CSV` | `data/raw/spy_daily.csv` | Cours SPY |
+| `MARKETGPT_NEWS_FILE` | `data/news/spy-news.json` | Articles (7 derniers jours) |
 
 ## Erreurs fréquentes
 
