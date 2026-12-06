@@ -73,3 +73,12 @@ def test_market_data_switch_keeps_news_synthetic(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="au moins"):  # lit bien le CSV réel, pas la série mock
         get_market_data("SPY", SESSIONS[-1])  # 4 séances < 51
     assert get_news("SPY", SESSIONS[-1]).items[0].source == "mock"
+
+
+def test_archive_rejects_truncated_edges_and_splits():
+    with pytest.raises(ValueError, match="Couverture"):
+        collect.to_tape(frame().iloc[1:], SESSIONS[0], SESSIONS[-1], "test")
+    df = frame()
+    df["Stock Splits"] = [0, 0, 2, 0]
+    with pytest.raises(ValueError, match="Split"):
+        collect.to_tape(df, SESSIONS[0], SESSIONS[-1], "test")

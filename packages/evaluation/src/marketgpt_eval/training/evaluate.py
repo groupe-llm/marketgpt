@@ -16,7 +16,7 @@ from .data import read, reference, save, verified
 from .runtime import VARIANTS, assess, configuration, frozen_manifest, identity, infer
 
 
-def evaluate(output, baseline=False):
+def evaluate(output, baseline=False, allow_reconstructed=False):
     cfg = configuration()
     manifest = read(cfg.dataset / "manifest.json") if baseline else frozen_manifest(cfg)
     split = "validation" if baseline else "test"
@@ -24,11 +24,19 @@ def evaluate(output, baseline=False):
     feed = tape("archive")
     if digest(feed.model_dump(mode="json")) != manifest["archive_sha"]:
         raise ValueError("Evaluation archive differs from frozen dataset")
+    reconstructed = feed.source.startswith("Yahoo Finance via yfinance")
+    if reconstructed and not baseline and not allow_reconstructed:
+        raise ValueError(
+            "Yahoo price vintages are unverified. Use --allow-reconstructed "
+            "only for an explicitly retrospective comparison."
+        )
     variants = ("original",) if baseline else VARIANTS
     frozen = dict(
         models=[identity(v) for v in variants],
         dataset=digest(manifest),
         split=split,
+        source=feed.source,
+        reconstructed_prices=reconstructed,
         code=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
     )
     output.mkdir(parents=True, exist_ok=True)
@@ -79,6 +87,8 @@ def evaluate(output, baseline=False):
             if predicted
             else None
         )
+        scores["prediction_coverage"] = len(predicted) / len(group)
+        scores["mean_latency_s"] = mean(r["latency_s"] for r in group)
         recalls = []
         for direction in ("up", "down", "flat"):
             truth = [r for r in predicted if r["observed"] == direction]
@@ -163,5 +173,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--baseline", action="store_true")
+    p.add_argument("--allow-reconstructed", action="store_true")
     args = p.parse_args()
-    evaluate(args.output, args.baseline)
+    evaluate(args.output, args.baseline, args.allow_reconstructed)

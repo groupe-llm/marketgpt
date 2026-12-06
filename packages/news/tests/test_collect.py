@@ -1,5 +1,5 @@
 import json
-from datetime import date
+from datetime import date, datetime
 
 import pytest
 from marketgpt_news import collect, get_news
@@ -129,4 +129,7 @@ def test_merge_feeds_training_receipts(news_file, tmp_path):
     snapshot.update(exposure=0.5, portfolio={"cash": 5000}, equity=10000)
     context = data.inputs(snapshot, json.loads(receipts.read_text(encoding="utf-8")))
     news = [v["headline"] for k, v in context["signals"].items() if k.startswith("news_")]
-    assert news == ["Wall Street slides on tariff fears", "Fed holds rates steady"]
+    assert news == []
+    assert snapshot["news"] == []
+    built = json.loads(news_file.read_text())["built_at"]
+    assert all(a.available_at >= datetime.fromisoformat(built) for a in feed.news)

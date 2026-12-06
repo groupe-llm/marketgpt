@@ -138,9 +138,10 @@ def train(cfg, smoke=False, resume=False):
         checkpoint = get_last_checkpoint(str(out))
         if not checkpoint or freeze != read(out / "freeze.json"):
             raise ValueError("Matching frozen configuration and checkpoint required")
-    else:
-        out.mkdir(parents=True, exist_ok=False)
-        save(out / "freeze.json", freeze)
+        if (out / "summary.json").is_file() and (out / "loss.png").is_file():
+            raise ValueError("Training already completed; use the existing adapter")
+    elif out.exists():
+        raise ValueError(f"Training output already exists: {out}")
     tokenizer = AutoTokenizer.from_pretrained(cfg.base, revision=cfg.revision)
     sets = []
     for split in ("train", "validation"):
@@ -189,6 +190,9 @@ def train(cfg, smoke=False, resume=False):
         eval_dataset=sets[1][:4] if smoke else sets[1],
         data_collator=DataCollatorForSeq2Seq(tokenizer, padding=True, label_pad_token_id=-100),
     )
+    if not resume:
+        out.mkdir(parents=True, exist_ok=True)
+        save(out / "freeze.json", freeze)
     started = time.monotonic()
     result = trainer.train(resume_from_checkpoint=checkpoint)
     evaluation = trainer.evaluate()
