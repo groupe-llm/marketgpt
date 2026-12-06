@@ -152,6 +152,14 @@ def tape(kind):
         feed = Tape.model_validate_json(Path(path).read_bytes())
         if feed.kind != "archive":
             raise ValueError("Scientific runs require archive data")
+        if (
+            feed.news
+            and " | News : The Guardian" in feed.source
+            and "+observed-news-" not in feed.version
+        ):
+            raise ValueError(
+                "Legacy Guardian timestamps are publisher estimates; rebuild the archive"
+            )
         return feed
     days = sessions(date(2025, 6, 2), date(2025, 6, 13))
     bars = [

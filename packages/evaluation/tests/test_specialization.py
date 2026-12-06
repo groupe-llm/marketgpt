@@ -148,3 +148,13 @@ def test_reject_invalid_contract():
     assert not runtime.assess("invalid", {})["json"]
     with pytest.raises(ValueError):
         Settings.model_validate({**data.read("configs/training/standard.json"), "revision": "main"})
+
+
+def test_replay_rejects_invented_evidence(monkeypatch):
+    context = {"signals": {"price_return": 0.02, "daily_volatility": 0.01}, "exposure": 0.5}
+    response = data.reference(context)
+    response["evidence"] = ["future_price"]
+    monkeypatch.setattr(runtime, "identity", lambda v: {"variant": v})
+    monkeypatch.setattr(runtime, "infer", lambda *_: json.dumps(response))
+    with pytest.raises(ValueError, match="absent evidence"):
+        runtime.lab_allocation({"model_input": context}, {"variant": "original"})

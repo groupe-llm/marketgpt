@@ -172,11 +172,11 @@ def api_key() -> str:
     return key
 
 
-def fetch_page(year: int, page: int, key: str) -> dict:
+def fetch_page(year: int, page: int, key: str, *, since=None, until=None) -> dict:
     params = {
         "tag": "|".join(TAGS),  # « | » = OU
-        "from-date": f"{year}-01-01",
-        "to-date": f"{year}-12-31",
+        "from-date": str(since or f"{year}-01-01"),
+        "to-date": str(until or f"{year}-12-31"),
         "use-date": "published",
         "order-by": "oldest",
         "page-size": PAGE_SIZE,
@@ -306,8 +306,7 @@ def merge(
 ) -> None:
     """Ajoute les articles à l'archive Tape et écrit le fichier de reçus de training.data.
 
-    Le reçu de chaque article est son available_at : c'est l'horodatage déclaré par l'éditeur,
-    pas une observation indépendante. À présenter comme hypothèse en soutenance.
+    La construction locale atteste la disponibilité de cette version du texte et du score.
     """
     from marketgpt_eval.tape import Article, Tape, digest  # validation au format du laboratoire
 
@@ -321,12 +320,18 @@ def merge(
         for a in news["articles"]
         if first <= a["published_at"][:10] <= last
     ]
+    observed = datetime.fromisoformat(news["built_at"])
+    if observed.utcoffset() is None:
+        raise ValueError("Horodatage de construction sans fuseau")
+    articles = [
+        a.model_copy(update={"available_at": max(a.available_at, observed)}) for a in articles
+    ]
     tape["news"] = [a.model_dump(mode="json") for a in articles]
     model = news["sentiment"]
     scorer = f"{model['model']}@{model['revision'][:12]}" if model else "absent"
     prices = tape["source"].split(" | News :")[0]
     tape["source"] = f"{prices} | News : {news['source']}, sentiment {scorer}"
-    tape["version"] = tape["version"].split("+news")[0] + f"+news-{news['built_at'][:10]}"
+    tape["version"] = tape["version"].split("+")[0] + f"+observed-news-{news['built_at'][:10]}"
     Tape.model_validate(tape)
     receipts = {digest(a.model_dump(mode="json")): a.available_at.isoformat() for a in articles}
     for path, value in ((archive_path, tape), (receipts_path, receipts)):

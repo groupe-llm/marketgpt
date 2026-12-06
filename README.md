@@ -9,6 +9,8 @@
 | Entraîner Qwen sur le GPU du laboratoire | [Installer les dépendances et choisir un profil GPU](docs/financial-sft.md#installation-sur-le-gpu-académique) |
 | Développer ou vérifier une modification | [Retrouver le module et les commandes de test](#contribuer) |
 
+**Séance GPU du 7 décembre.** Le pilote SPY est prêt à décompresser sur la machine du laboratoire. Le guide indique comment contrôler son empreinte, lancer deux pas de QLoRA, reprendre un entraînement et ouvrir les résultats dans Trading Lab. [Mode opératoire GPU](docs/gpu-handover.md)
+
 ## Lancer la démo
 
 Il faut Git, Python 3.11 ou supérieur, [uv](https://docs.astral.sh/uv/) et Node.js 22 avec npm. La démo fonctionne avec les réglages par défaut, sans clé API ni GPU.
@@ -72,7 +74,7 @@ La démo utilise des prix et des actualités synthétiques et des règles simple
 
 **Ce que l’on mesure.** Le test à entrées fixes donne exactement le même dossier aux deux modèles. On peut ainsi comparer leur respect du format, les éléments qu’ils citent et la cohérence de leurs décisions. En replay, chacun gère ses propres 10 000 USD virtuels. Après un premier achat différent, leurs liquidités et leurs positions peuvent diverger. Les deux portefeuilles conservent les mêmes règles de frais, de glissement et d’exécution à l’ouverture suivante.
 
-**État des résultats.** Le dépôt fournit la chaîne d’entraînement et d’évaluation, ainsi que la collecte des données réelles. Avec la collecte de décembre 2026, le dataset validé compte 248 exemples d’entraînement, 75 de validation et 371 de test. 683 d’entre eux contiennent des actualités. La livraison initiale a vérifié deux étapes d’entraînement LoRA sur un modèle miniature en CPU. Pour présenter une performance de Qwen3-8B, il faut produire l’adaptateur sur GPU et exécuter l’évaluation sur l’archive réelle. Les valeurs de la capture ci-dessus proviennent uniquement de la fixture.
+**État des résultats.** Le dépôt fournit la chaîne d’entraînement et d’évaluation, ainsi que la collecte des données réelles. Le pilote du 6 décembre contient 248 exemples d’entraînement, 75 de validation et 371 de test sur cours réels reconstruits. Les actualités historiques ont été exclues faute de preuve de disponibilité. Un test CPU sur un Qwen miniature a exercé la reprise et le rechargement de l’adaptateur. La performance du Qwen3-8B reste à mesurer sur le GPU. Les valeurs de la capture ci-dessus proviennent uniquement de la fixture.
 
 ## Contribuer
 

@@ -194,3 +194,20 @@ def test_ollama_adapter_uses_only_snapshot_and_pins_digest(config, monkeypatch):
     assert "tools" not in observed[0] and observed[0]["format"]["type"] == "object"
     with pytest.raises(ValueError, match="changed"):
         lab.decision(snap, {**identity, "digest": "different"})
+
+
+def test_failure_history_survives_resume(tmp_path, monkeypatch):
+    monkeypatch.setenv("MARKETGPT_LAB_DB", str(tmp_path / "fail.sqlite3"))
+    run = lab.create(lab.Config(kind="fixture", start="2025-06-02", end="2025-06-04"))
+    with monkeypatch.context() as patch:
+
+        def unavailable(*_):
+            raise OSError("inference unavailable")
+
+        patch.setattr(lab, "decision", unavailable)
+        assert not lab.advance(run)
+    lab.control(run, "resume")
+    assert lab.advance(run)
+    report = lab.inspect(run)
+    assert report["error"] is None
+    assert [r["message"] for r in report["failures"]] == ["inference unavailable"]

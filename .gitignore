@@ -59,3 +59,4 @@ $RECYCLE.BIN/
 *.sqlite3-wal
 data/training/
 *.safetensors
+data/SHA256SUMS

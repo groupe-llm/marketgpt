@@ -133,8 +133,9 @@ const curves = computed(() => {
         {{ info.training.validation.eval_loss.toFixed(3) }}
       </p>
       <p v-if="!pair">Aucun replay comparatif enregistré.</p>
-      <template v-else
-        ><p v-for="(r, v) in pair" :key="v">
+      <template v-else>
+        <p class="notice">{{ pair.original.manifest.source }}</p>
+        <p v-for="(r, v) in pair" :key="v">
           {{ v }} · {{ r.status }} · {{ usd(r.metrics.final) }} · rendement
           {{ pct(r.metrics.total_return) }} · repli
           {{ pct(r.metrics.max_drawdown) }} · frais {{ usd(r.metrics.fees) }} ·

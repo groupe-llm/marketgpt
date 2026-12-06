@@ -4,11 +4,10 @@ from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
-from marketgpt_contracts import use_mock
 from marketgpt_eval import lab
 from marketgpt_eval.tape import approved_models, calendar, tape
-from marketgpt_market_data import get_market_data
-from marketgpt_news import get_news
+from marketgpt_market_data import get_market_data, uses_real_prices
+from marketgpt_news import get_news, uses_real_news
 
 from .observations import Observation
 
@@ -27,7 +26,7 @@ def intelligence(day: date, source: Literal["team", "archive", "fixture"] = "tea
     result = dict(
         instrument="SPY",
         cutoff=str(day),
-        kind="fixture" if use_mock() else "team",
+        kind="team" if uses_real_prices() or uses_real_news() else "fixture",
         history=[],
         news=[],
         predictions=[],
@@ -35,6 +34,9 @@ def intelligence(day: date, source: Literal["team", "archive", "fixture"] = "tea
         issues=[],
         source="MarketGPT",
     )
+    if uses_real_prices() != uses_real_news():
+        synthetic = "actualités" if uses_real_prices() else "cours"
+        result["issues"].append(f"Sources mixtes · {synthetic} de démonstration.")
     try:
         market = get_market_data("SPY", day)
         result["history"] = [dict(session=str(p.date), close=p.close) for p in market.history]

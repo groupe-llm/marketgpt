@@ -56,13 +56,13 @@ def download(ticker: str = "SPY", start: date = FIRST_SESSION, end: date | None 
         end=str(end),
         interval="1d",
         auto_adjust=False,  # Open/Close bruts : pas d'ajustement des dividendes
-        actions=False,
+        actions=True,
         multi_level_index=False,
         progress=False,
     )
     if df is None or df.empty:
         raise RuntimeError(f"Aucune donnée renvoyée par Yahoo pour {ticker}")
-    df = df[COLUMNS].copy()
+    df = df[[*COLUMNS, "Stock Splits"]].copy()
     df.index = pd.to_datetime(df.index).date
     df.index.name = "session"
     df[COLUMNS[:-1]] = df[COLUMNS[:-1]].round(DECIMALS)
@@ -90,6 +90,8 @@ def check(df) -> list[str]:
         problems.append(f"{len(missing)} séances XNYS absentes : {missing[:10]}")
     if extra:
         problems.append(f"{len(extra)} dates hors calendrier XNYS : {extra[:10]}")
+    if not df.index.is_monotonic_increasing:
+        problems.append("séances hors ordre")
     prices = df[["Open", "High", "Low", "Close"]]
     if (prices <= 0).any().any():
         problems.append("prix nuls ou négatifs")
@@ -106,6 +108,11 @@ def to_tape(df, start: date, end: date, version: str) -> dict:
     window = df[(df.index >= start) & (df.index <= end)]
     if len(window) < 2:
         raise ValueError(f"Moins de deux séances entre {start} et {end}")
+    expected = [s.date() for s in calendar().sessions_in_range(str(start), str(end))]
+    if list(window.index) != expected:
+        raise ValueError("Couverture XNYS incomplète sur la période demandée")
+    if "Stock Splits" in window and (window["Stock Splits"] != 0).any():
+        raise ValueError("Split incompatible avec la méthodologie de rendement brut")
     problems = check(window)
     if problems:
         raise ValueError("Archive refusée : " + " ; ".join(problems))
@@ -117,7 +124,8 @@ def to_tape(df, start: date, end: date, version: str) -> dict:
         methodology="raw-price-return-no-splits",
         source=(
             f"Yahoo Finance via yfinance {yf.__version__}, auto_adjust=False "
-            "(Open/Close bruts, dividendes exclus). available_at = clôture XNYS + "
+            "(reconstruction rétrospective, révisions possibles, dividendes exclus). "
+            "Disponibilité estimée : clôture XNYS + "
             f"{int(PUBLICATION_DELAY.total_seconds() // 60)} min."
         ),
         version=version,

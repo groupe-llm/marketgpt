@@ -69,6 +69,7 @@ def database(write=True):
         db.executescript("""
         CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, config TEXT, manifest TEXT,
           days TEXT, feed TEXT, status TEXT, error TEXT);
+        CREATE TABLE IF NOT EXISTS failures(run TEXT, recorded TEXT, message TEXT);
         CREATE TABLE IF NOT EXISTS events(run TEXT, session TEXT, phase TEXT, body TEXT,
           PRIMARY KEY(run,session,phase));
         """)
@@ -251,7 +252,7 @@ def step(run):
             if cfg.variant:
                 from .training.runtime import model_context
 
-                snap["model_input"] = model_context(snap)
+                snap["model_input"] = model_context(snap, forward=forward)
             started = time.monotonic()
             output = decision(snap, manifest["engine"])
             output.validate_exposure(snap["exposure"])
@@ -346,10 +347,15 @@ def advance(run):
         return step(run)
     except (ImportError, ValueError, RuntimeError, OSError) as exc:
         with database() as db:
-            db.execute(
+            updated = db.execute(
                 "UPDATE runs SET status='failed',error=? WHERE id=? AND status='running'",
                 (str(exc), run),
             )
+            if updated.rowcount:
+                db.execute(
+                    "INSERT INTO failures VALUES(?,?,?)",
+                    (run, datetime.now(UTC).isoformat(), str(exc)),
+                )
         return False
 
 
@@ -386,6 +392,12 @@ def inspect(run):
             id=run,
             status=row["status"],
             error=row["error"],
+            failures=[
+                dict(item)
+                for item in db.execute(
+                    "SELECT recorded,message FROM failures WHERE run=? ORDER BY rowid", (run,)
+                )
+            ],
             config=cfg,
             manifest=json.loads(row["manifest"]),
             total=len(json.loads(row["days"])) - 1,

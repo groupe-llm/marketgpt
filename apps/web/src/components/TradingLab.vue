@@ -13,6 +13,7 @@ import ResearchChart from './ResearchChart.vue'
 const panel = ref<'portfolio' | 'models'>('portfolio')
 const config = reactive<Config>({
   kind: 'fixture',
+  variant: null,
   mode: 'historical',
   start: '2025-06-02',
   end: '2025-06-13',
@@ -48,6 +49,7 @@ watch(
   () => config.kind,
   (k) => {
     if (k === 'fixture') {
+      config.variant = null
       config.mode = 'historical'
       config.start = '2025-06-02'
       config.end = '2025-06-13'
@@ -166,9 +168,16 @@ async function play() {
         <label
           >Données<select v-model="config.kind">
             <option value="fixture">Fixture pédagogique · données simulées</option>
-            <option value="archive">Archive réelle + Ollama</option>
+            <option value="archive">Archive SPY</option>
           </select></label
         >
+        <label v-if="config.kind === 'archive'">Modèle
+          <select v-model="config.variant">
+            <option :value="null">Ollama configuré</option>
+            <option value="original">Qwen original · Transformers</option>
+            <option value="specialized">Qwen spécialisé · adaptateur local</option>
+          </select>
+        </label>
         <label
           >Mode<select v-model="config.mode">
             <option value="historical">Replay historique</option>
@@ -240,7 +249,14 @@ async function play() {
         Fixture · prix synthétiques et décisions déterministes. Cette exécution
         teste le logiciel.
       </p>
+      <p v-else class="notice">{{ run.manifest.source }}</p>
       <p v-if="run.error" role="alert">{{ run.error }}</p>
+      <details v-if="run.failures?.length">
+        <summary>Historique des échecs ({{ run.failures.length }})</summary>
+        <p v-for="failure in run.failures" :key="failure.recorded">
+          {{ failure.recorded }} · {{ failure.message }}
+        </p>
+      </details>
       <div class="kpis">
         <div>
           <small>Valeur du portefeuille</small
@@ -335,7 +351,7 @@ async function play() {
               {{ entry.decision.allocation.action.toUpperCase() }}
             </p>
             <p>{{ entry.decision.allocation.justification }}</p>
-            <small>{{ run.manifest.engine.model }}</small>
+            <small>{{ run.manifest.engine.model ?? run.manifest.engine.base }} {{ run.manifest.engine.variant }}</small>
           </div>
         </div>
         <button @click="reveal = !reveal" v-if="entry.outcome">

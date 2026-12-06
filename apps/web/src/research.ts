@@ -1,6 +1,7 @@
 export type Source = 'fixture' | 'archive'
 export interface Config {
   kind: Source
+  variant?: 'original' | 'specialized' | null
   mode: 'historical' | 'forward'
   start: string
   end: string
@@ -73,8 +74,9 @@ interface Entry {
   }
 }
 export interface Run extends RunInfo {
+  failures?: { recorded: string; message: string }[]
   error?: string
-  manifest: { engine: { model: string }; provenance: string }
+  manifest: { engine: { model?: string; variant?: string; base?: string }; source: string; provenance: string }
   total: number
   metrics: {
     initial: number

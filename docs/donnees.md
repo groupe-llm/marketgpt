@@ -69,7 +69,7 @@ Ces dates sont déclarées par l'éditeur et ne sont pas observées de façon in
 
 **Sentiment.** [FinBERT](https://huggingface.co/ProsusAI/finbert) note le titre suivi du chapô. Le score vaut P(positif) − P(négatif), entre −1 et 1. C'est la même convention que la branche `feat/news`. La révision exacte du modèle, et les versions de transformers et de PyTorch, sont enregistrées dans `spy-news.json`. FinBERT juge négatifs 60 % des articles retenus, notamment toute hausse des prix : en tenir compte dans l'interprétation.
 
-**Reçus.** `merge` écrit `first-seen.json`. Ce fichier associe l'empreinte de chaque article à son `available_at`. Sans lui, `training.data` exclut les articles des exemples.
+**Reçus.** Pour l’archive scientifique, `merge` retient la plus tardive des dates de construction locale du texte scoré et de disponibilité déclarée. Le fichier `first-seen.json` associe chaque version à cet instant. Sans lui, `training.data` exclut les articles des exemples.
 
 ## Construire le dataset
 
@@ -81,7 +81,7 @@ uv run python -m marketgpt_eval.training.data --protocol configs/training/protoc
 uv run python -m marketgpt_eval.training.validate data/training/pilot
 ```
 
-Résultat avec la collecte de décembre 2026 et le protocole actuel :
+Ancien essai de la PR #5, utilisant des dates éditeur. Ces statistiques historiques décrivent une reconstruction qui ne satisfait plus le protocole des reçus. Les chiffres du pilote à utiliser lundi figurent dans le [guide GPU](gpu-handover.md).
 
 | Split | Période | Exemples | Avec news | buy / sell / hold |
 |---|---|---|---|---|

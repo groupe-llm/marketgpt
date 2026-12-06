@@ -40,6 +40,7 @@ def identity(variant):
         precision=cfg.precision,
         max_length=cfg.max_length,
         max_new_tokens=384,
+        max_seconds=180,
     )
     if variant == "specialized":
         record = read(cfg.output / "summary.json")
@@ -89,14 +90,19 @@ def infer(context, variant):
                 attention_mask=torch.ones_like(tokens),
                 do_sample=False,
                 max_new_tokens=ident["max_new_tokens"],
+                max_time=ident["max_seconds"],
                 pad_token_id=tokenizer.eos_token_id,
             )
         return tokenizer.decode(result[0, len(ids) :], skip_special_tokens=True).strip()
 
 
-def model_context(snapshot):
+def model_context(snapshot, *, forward=False):
     manifest = read(configuration().dataset / "manifest.json")
-    return inputs(snapshot, manifest["receipts"])
+    receipts = manifest["receipts"]
+    if forward:
+        path = Path(os.environ["MARKETGPT_ARCHIVE"]).with_name("forward-news-receipts.json")
+        receipts = read(path) if path.is_file() else {}
+    return inputs(snapshot, receipts)
 
 
 def lab_allocation(snapshot, engine):
@@ -104,7 +110,13 @@ def lab_allocation(snapshot, engine):
     if engine != identity(variant):
         raise ValueError("Frozen model changed")
     context = snapshot["model_input"]
-    return Allocation.model_validate_json(infer(context, variant))
+    allocation = Allocation.model_validate_json(infer(context, variant))
+    if not allocation.evidence or not set(allocation.evidence) <= context["signals"].keys():
+        raise ValueError("Decision cites absent evidence")
+    if not any(r.strip() for r in allocation.risks):
+        raise ValueError("Decision lacks a risk assessment")
+    allocation.validate_exposure(context["exposure"])
+    return allocation
 
 
 def assess(raw, context):
