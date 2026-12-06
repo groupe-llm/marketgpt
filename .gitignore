@@ -35,6 +35,8 @@ pnpm-debug.log*
 # ---------- Données / caches
 data/cache/
 data/raw/
+data/archive/
+data/news/
 *.parquet
 *.sqlite
 *.db

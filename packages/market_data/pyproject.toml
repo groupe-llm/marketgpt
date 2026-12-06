@@ -3,7 +3,12 @@ name = "marketgpt-market-data"
 version = "0.1.0"
 description = "Tâche 1 (Thomas) : historique de l'indice + indicateurs techniques"
 requires-python = ">=3.11"
-dependencies = ["marketgpt-contracts"]
+dependencies = [
+    "exchange-calendars>=4.13.4",
+    "marketgpt-contracts",
+    "pandas>=3.1.2",
+    "yfinance>=1.8.0",
+]
 
 [tool.uv.sources]
 marketgpt-contracts = { workspace = true }
