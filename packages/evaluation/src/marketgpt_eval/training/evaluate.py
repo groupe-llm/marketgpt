@@ -4,12 +4,13 @@ import argparse
 import csv
 import os
 import random
-import subprocess
 import time
 from pathlib import Path
 from statistics import mean
 
 from marketgpt_eval import lab
+from marketgpt_eval.provenance import code_identity
+from marketgpt_eval.store import lock
 from marketgpt_eval.tape import digest, tape
 
 from .data import read, reference, save, verified
@@ -37,7 +38,7 @@ def evaluate(output, baseline=False, allow_reconstructed=False):
         split=split,
         source=feed.source,
         reconstructed_prices=reconstructed,
-        code=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+        code=code_identity(),
     )
     output.mkdir(parents=True, exist_ok=True)
     path = output / "protocol.json"
@@ -175,4 +176,6 @@ if __name__ == "__main__":
     p.add_argument("--baseline", action="store_true")
     p.add_argument("--allow-reconstructed", action="store_true")
     args = p.parse_args()
-    evaluate(args.output, args.baseline, args.allow_reconstructed)
+    # The same single GPU slot as Trading Lab workers and the API's interpret route.
+    with lock("gpu"):
+        evaluate(args.output, args.baseline, args.allow_reconstructed)

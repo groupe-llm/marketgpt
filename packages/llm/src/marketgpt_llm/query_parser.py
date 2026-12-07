@@ -30,6 +30,11 @@ from marketgpt_contracts import DEFAULT_HORIZON_DAYS, DEFAULT_TICKER, SUPPORTED_
 
 _ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 _FR = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b")
+# Demande de décision explicite sur l'indice : la question se comprend sans appeler le LLM.
+_DECISION_WORDS = re.compile(
+    r"\b(ach[eè]t|vend|conserv|gard|position|invest|buy|sell|hold)", re.IGNORECASE
+)
+_INDEX_WORDS = re.compile(r"\bSPY\b|S&P|l['’]indice", re.IGNORECASE)
 _WEEKDAYS = ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche")
 MAX_REACTION_CHARS = 150
 
@@ -93,6 +98,10 @@ Réponds uniquement par un objet JSON contenant ces cinq champs."""
 def understand(question: str, today: date | None = None, llm: Any = None) -> Understanding:
     """Intention et paramètres de la question."""
     today = today or date.today()
+    if _obvious_decision(question):
+        # Date écrite, indice nommé et verbe de décision : une seule requête au LLM au lieu
+        # de deux (sur CPU, l'extraction coûte autant que la décision).
+        llm = None
     fields = _llm_fields(question, today, llm) if hasattr(llm, "complete_json") else {}
     as_of = _explicit_date(question) or fields.get("as_of") or today
     query = Query(
@@ -102,6 +111,14 @@ def understand(question: str, today: date | None = None, llm: Any = None) -> Und
         horizon_days=fields.get("horizon_days") or _rule_horizon(question),
     )
     return Understanding(fields.get("intent", Intent.DECISION), query, fields.get("reaction", ""))
+
+
+def _obvious_decision(question: str) -> bool:
+    return bool(
+        _explicit_date(question)
+        and _DECISION_WORDS.search(question)
+        and _INDEX_WORDS.search(question)
+    )
 
 
 def parse_query(question: str, today: date | None = None, llm: Any = None) -> Query:

@@ -168,7 +168,7 @@ def api_key() -> str:
             if name.strip() == "GUARDIAN_API_KEY":
                 key = value.strip().strip("\"'")
     if not key:
-        raise SystemExit("GUARDIAN_API_KEY absente : l'ajouter dans .env")
+        raise RuntimeError("GUARDIAN_API_KEY absente : l'ajouter dans .env")
     return key
 
 

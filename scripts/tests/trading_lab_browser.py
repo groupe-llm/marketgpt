@@ -5,6 +5,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -59,36 +60,34 @@ def test(root, shots):
         def click(text):
             page.get_by_role("button", name=text, exact=True).click()
 
-        with server(
-            [".venv/bin/python", "packages/evaluation/tests/browser_fixture.py"], env
-        ) as url:
+        with server([sys.executable, "packages/evaluation/tests/browser_fixture.py"], env) as url:
             page.goto(url + "#lab")
-            click("Experiments")
-            page.get_by_label("Experiment name").fill("Synthetic validation fixture")
-            page.get_by_label("Sessions", exact=True).select_option("20")
-            click("Validate prerequisites")
-            click("Run experiment")
-            expect(page.locator(".meta strong")).to_have_text("completed", timeout=60000)
+            click("Expériences")
+            page.get_by_label("Nom de l'expérience").fill("Synthetic validation fixture")
+            page.get_by_label("Séances", exact=True).select_option("20")
+            click("Vérifier les prérequis")
+            click("Lancer l'expérience")
+            expect(page.locator(".meta strong")).to_have_text("Terminée", timeout=60000)
             page.screenshot(path=shots / "experiments.png")
-            click("Overview")
-            expect(page.get_by_text("Comparative performance")).to_be_visible()
+            click("Vue d'ensemble")
+            expect(page.get_by_text("Performances comparées")).to_be_visible()
             page.locator("canvas").first.wait_for()
             page.screenshot(path=shots / "overview.png")
-            click("Model Intelligence")
-            expect(page.get_by_text("Same evidence, same portfolio")).to_be_visible()
+            click("Qualité des réponses")
+            expect(page.get_by_text("Mêmes indices, même portefeuille")).to_be_visible()
             page.screenshot(path=shots / "intelligence.png")
-            click("Decision Replay")
-            click("Next →")
-            expect(page.get_by_role("button", name="Reveal market outcome")).to_be_visible()
+            click("Rejouer les décisions")
+            click("Suivante →")
+            expect(page.get_by_role("button", name="Révéler le résultat observé")).to_be_visible()
             page.screenshot(path=shots / "replay-before.png")
-            click("Reveal market outcome")
-            expect(page.get_by_text("Shares filled")).to_be_visible()
+            click("Révéler le résultat observé")
+            expect(page.get_by_text("Parts échangées")).to_be_visible()
             page.locator(".outcome").scroll_into_view_if_needed()
             page.screenshot(path=shots / "replay-after.png")
-            click("Continue to next session →")
-            expect(page.get_by_role("button", name="Reveal market outcome")).to_be_visible()
+            click("Passer à la séance suivante →")
+            expect(page.get_by_role("button", name="Révéler le résultat observé")).to_be_visible()
             with page.expect_download() as downloaded:
-                click("Export")
+                click("Exporter")
             bundle = root / "saved.json"
             downloaded.value.save_as(bundle)
         env.update(
@@ -98,7 +97,7 @@ def test(root, shots):
         )
         with server(
             [
-                ".venv/bin/python",
+                sys.executable,
                 "-m",
                 "uvicorn",
                 "marketgpt_api.offline:app",
@@ -110,15 +109,15 @@ def test(root, shots):
         ) as url:
             page.goto(url + "#lab")
             page.locator("input[type=file]").set_input_files(bundle)
-            expect(page.get_by_text("Imported bundle", exact=True)).to_be_visible()
-            click("Decision Replay")
-            click("Reveal market outcome")
-            expect(page.get_by_text("Shares filled")).to_be_visible()
+            expect(page.get_by_text("Bundle importé", exact=True)).to_be_visible()
+            click("Rejouer les décisions")
+            click("Révéler le résultat observé")
+            expect(page.get_by_text("Parts échangées")).to_be_visible()
             page.reload()
-            expect(page.get_by_text("Imported bundle", exact=True)).to_be_visible()
+            expect(page.get_by_text("Bundle importé", exact=True)).to_be_visible()
             page.set_viewport_size({"width": 390, "height": 844})
-            click("Decision Replay")
-            click("Reveal market outcome")
+            click("Rejouer les décisions")
+            click("Révéler le résultat observé")
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             page.screenshot(path=shots / "offline-mobile.png")
             response = page.request.post(url + "api/research/experiments", data={})

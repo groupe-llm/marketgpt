@@ -92,8 +92,13 @@ Avant d’ouvrir une pull request, lancez les vérifications depuis la racine du
 
 ```sh
 uv run ruff check .
+uv run ruff format --check .
 uv run pytest
+npm run lint -w apps/web
+npm run test -w apps/web
 npm run build -w apps/web
 ```
+
+Si vous modifiez une route ou un schéma de l’API, régénérez les types du client (`uv run python -m marketgpt_api.openapi apps/web/openapi.json` puis `npm run gen:api -w apps/web`) et committez les deux fichiers : la CI vérifie leur concordance. Le parcours navigateur complet du Trading Lab tourne chaque nuit (workflow `nightly.yml`).
 
 Pour modifier une source de données, conservez la date à laquelle chaque observation était réellement disponible. Pour modifier un contrat partagé, faites relire le changement par les responsables des modules concernés. Voir les [règles de contribution](CONTRIBUTING.md) et la [documentation interactive de l’API locale](http://localhost:8000/docs).

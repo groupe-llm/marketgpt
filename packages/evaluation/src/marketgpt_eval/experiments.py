@@ -5,33 +5,44 @@ import csv
 import hashlib
 import io
 import json
-import os
 import subprocess
 import sys
 import time
 from datetime import UTC, date, datetime
+from fnmatch import fnmatch
+from functools import lru_cache
 from pathlib import Path
 from statistics import mean, stdev
 from typing import Literal
 from uuid import uuid4
 
-from filelock import FileLock, Timeout
+from filelock import Timeout
 from pydantic import Field, model_validator
 
-from . import lab, profiles, review
-from .portfolio import Account, Allocation, Model, metrics
+from . import profiles, provenance, review
+from .portfolio import MIN_TRADE, Account, Allocation, Model, fallback, metrics
+from .store import database
+from .store import lock as store_lock
 from .tape import digest, tape, times
 from .training import data, runtime
 
 STRATEGIES = (*runtime.VARIANTS, "teacher", "passive")
 SCENARIOS = ("continuous", "bullish", "bearish", "sideways", "volatile")
+CHECKS = ("schema", "coherent", "grounded_ids", "risk_present")
 LIMITATIONS = [
     "Pretraining may contain historical events. Instrument and price patterns can be identifiable.",
     "Teacher agreement measures policy imitation. It does not establish investment skill.",
-    "Daily price returns exclude dividends. Small, overlapping samples limit inference.",
+    "Cash dividends are credited at the ex-date close; they are not reinvested. "
+    "Small, overlapping samples limit inference.",
     "Regime windows are retrospective descriptions. Continuous-window results are primary.",
+    "An invalid model answer keeps the position (fallback); its rate is reported per model.",
 ]
-VERSION = "marketgpt.experiment/1"
+VERSION = "marketgpt.experiment/2"
+LEGACY_VERSIONS = ("marketgpt.experiment/1",)
+# Manifest paths that never block a resume: the commit is informational, `source_sha` decides.
+BENIGN_DRIFT = ("code.commit", "code.dirty")
+# Paths an operator may accept explicitly (`resume --accept-drift`): environment, not method.
+TOLERABLE_DRIFT = ("models.*.packages", "models.*.packages.*", "models.*.gpu")
 
 
 class Design(Model):
@@ -44,6 +55,7 @@ class Design(Model):
     initial: float = Field(default=10000, gt=0, le=1e12)
     fee_bps: float = Field(default=5, ge=0, le=100)
     slip_bps: float = Field(default=2, ge=0, le=100)
+    min_trade: float = Field(default=MIN_TRADE, ge=0, le=0.5)
     output_tokens: int = Field(default=384, ge=32, le=384)
     allow_reconstructed: bool = False
 
@@ -55,13 +67,24 @@ class Design(Model):
 
 
 def revision():
-    return subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    return provenance.code_identity()
+
+
+def source(manifest):
+    """Code identity that decides comparability (v1 manifests stored a bare commit)."""
+    code = manifest.get("code")
+    return code.get("source_sha") if isinstance(code, dict) else code
+
+
+@lru_cache(maxsize=1)
+def hardware():
+    from .training.train import preflight
+
+    return preflight()
 
 
 def prerequisites(profile):
-    from .training.train import preflight
-
-    hw = preflight()
+    hw = hardware()
     issues = []
     if not hw["gpus"]:
         issues.append("CUDA GPU unavailable for the pinned inference profile")
@@ -137,11 +160,18 @@ def prepare_selected(cfg):
             break
     else:
         raise ValueError("No eligible complete block matches this frozen regime definition")
+    if last >= len(feed.bars):
+        raise ValueError("The archive ends before the last execution session")
     issues = []
     if times(feed.bars[last].session)[1] > datetime.now(UTC):
         issues.append("Historical outcome is in the future")
     if feed.source.startswith("Yahoo Finance via yfinance") and not cfg.allow_reconstructed:
         issues.append("Acknowledge reconstructed Yahoo price vintages")
+    if not feed.dividends:
+        issues.append(
+            "Archive excludes dividends: rebuild it with "
+            "`uv run python -m marketgpt_market_data.collect`"
+        )
     models, training, model_issues = prerequisites(profile)
     issues.extend(model_issues)
     for model in models.values():
@@ -155,6 +185,7 @@ def prepare_selected(cfg):
         dataset=digest(manifest),
         source=feed.source,
         dataset_version=feed.version,
+        methodology=feed.methodology,
         teacher=data.POLICY,
         prompt=manifest["prompt_sha"],
         models=models,
@@ -172,21 +203,9 @@ def prepare_selected(cfg):
 
 
 def setup():
-    with lab.database() as db:
-        db.execute("""CREATE TABLE IF NOT EXISTS cohorts
-          (id TEXT PRIMARY KEY, manifest TEXT, status TEXT, detail TEXT, created TEXT)""")
-        db.execute("""CREATE TABLE IF NOT EXISTS cohort_days
-          (id TEXT, day TEXT, body TEXT, PRIMARY KEY(id,day))""")
-        db.execute("""CREATE TABLE IF NOT EXISTS cohort_cache
-          (key TEXT PRIMARY KEY, body TEXT)""")
-        db.execute("""CREATE TABLE IF NOT EXISTS cohort_timing
-          (id TEXT, start REAL, end REAL, days INTEGER)""")
-        db.execute("""CREATE TABLE IF NOT EXISTS cohort_calls
-          (id TEXT, variant TEXT, seconds REAL, cached INTEGER, failed INTEGER,
-           tokens_in INTEGER, tokens_out INTEGER, gpu_bytes INTEGER)""")
-        db.execute("CREATE TABLE IF NOT EXISTS cohort_reviews (id TEXT PRIMARY KEY, body TEXT)")
-        db.execute("""CREATE TABLE IF NOT EXISTS cohort_log
-          (id TEXT, at TEXT, message TEXT)""")
+    """Kept for callers; the schema is created by store.migrate on first connection."""
+    with database(False):
+        pass
 
 
 def now():
@@ -197,29 +216,29 @@ def create(cfg):
     frozen, issues, *_ = prepare(cfg)
     if issues:
         raise ValueError(" · ".join(issues))
-    setup()
     key = uuid4().hex
-    with lab.database() as db:
+    with database() as db:
         db.execute(
-            "INSERT INTO cohorts VALUES(?,?,?,?,?)",
+            "INSERT INTO cohorts(id, manifest, status, detail, created) VALUES(?,?,?,?,?)",
             (key, json.dumps(frozen), "queued", "Dataset validated", now()),
         )
     return key
 
 
 def estimate(frozen):
-    setup()
-    with lab.database(False) as db:
+    with database(False) as db:
         rows = db.execute("""SELECT manifest,sum(end-start)/count(*) seconds_per_day
             FROM cohorts JOIN cohort_timing USING(id) WHERE status='completed'
-            GROUP BY id ORDER BY created DESC LIMIT 20""")
-        for r in rows:
-            prior = json.loads(r["manifest"])
-            if (
-                all(prior[k] == frozen[k] for k in ("models", "dataset", "code"))
-                and prior["design"]["output_tokens"] == frozen["design"]["output_tokens"]
-            ):
-                return r["seconds_per_day"] * len(frozen["dates"])
+            GROUP BY id ORDER BY created DESC LIMIT 20""").fetchall()
+    for r in rows:
+        prior = json.loads(r["manifest"])
+        if (
+            prior["models"] == frozen["models"]
+            and prior["dataset"] == frozen["dataset"]
+            and source(prior) == source(frozen)
+            and prior["design"]["output_tokens"] == frozen["design"]["output_tokens"]
+        ):
+            return r["seconds_per_day"] * len(frozen["dates"])
     return None
 
 
@@ -231,20 +250,24 @@ def entry(db, key):
 
 
 def message(db, key, msg):
-    db.execute("INSERT INTO cohort_log VALUES(?,?,?)", (key, now(), msg))
+    db.execute("INSERT INTO cohort_log(id, at, message) VALUES(?,?,?)", (key, now(), msg))
 
 
 def lock(key):
-    directory = (
-        Path(os.environ.get("MARKETGPT_LAB_DB", Path.home() / ".marketgpt/lab.sqlite3"))
-        .absolute()
-        .parent
-    )
-    return FileLock(directory / ("marketgpt-" + key + ".lock"))
+    return store_lock(key)
+
+
+def alive(key):
+    """Whether a worker process currently holds this cohort."""
+    try:
+        with lock(key).acquire(timeout=0):
+            return False
+    except Timeout:
+        return True
 
 
 def progress(key, detail):
-    with lab.database() as db:
+    with database() as db:
         row = entry(db, key)
         if row["status"] != "running":
             raise InterruptedError(row["status"])
@@ -254,7 +277,8 @@ def progress(key, detail):
 def meter(db, key, variant, seconds, cached=False, failed=False, result=None):
     counts = result or {}
     db.execute(
-        "INSERT INTO cohort_calls VALUES(?,?,?,?,?,?,?,?)",
+        "INSERT INTO cohort_calls(id, variant, seconds, cached, failed, tokens_in, tokens_out,"
+        " gpu_bytes) VALUES(?,?,?,?,?,?,?,?)",
         (
             key,
             variant,
@@ -268,11 +292,15 @@ def meter(db, key, variant, seconds, cached=False, failed=False, result=None):
     )
 
 
+def valid(checks):
+    return all(checks.get(k) for k in CHECKS)
+
+
 def prediction(key, frozen, context, variant):
     fingerprint = digest(
         [
             VERSION,
-            frozen["code"],
+            source(frozen),
             frozen["models"][variant],
             frozen["prompt"],
             frozen["design"]["output_tokens"],
@@ -280,31 +308,30 @@ def prediction(key, frozen, context, variant):
             context,
         ]
     )
-    with lab.database(False) as db:
+    with database(False) as db:
         cached = db.execute("SELECT body FROM cohort_cache WHERE key=?", (fingerprint,)).fetchone()
     if cached:
-        with lab.database() as db:
+        with database() as db:
             meter(db, key, variant, 0, cached=True)
         return {**json.loads(cached[0]), "cached": True}
     started = time.monotonic()
     try:
         result = runtime.infer_measured(context, variant, frozen["design"]["output_tokens"])
     except Exception as exc:
-        with lab.database() as db:
+        with database() as db:
             meter(db, key, variant, time.monotonic() - started, failed=True)
             message(db, key, f"Inference failed · {variant} · {exc}")
         raise
     result.update(seconds=time.monotonic() - started, cached=False)
     result["checks"] = runtime.assess(result["raw"], context)
-    # Invalid generations stay inspectable in the failed run and may be retried.
-    with lab.database() as db:
-        valid = all(
-            result["checks"].get(k) for k in ("schema", "coherent", "grounded_ids", "risk_present")
-        )
-        meter(db, key, variant, result["seconds"], failed=not valid, result=result)
-        if valid:
+    # Invalid generations stay inspectable in the log; the portfolio applies the fallback.
+    with database() as db:
+        ok = valid(result["checks"])
+        meter(db, key, variant, result["seconds"], failed=not ok, result=result)
+        if ok:
             db.execute(
-                "INSERT OR IGNORE INTO cohort_cache VALUES(?,?)", (fingerprint, json.dumps(result))
+                "INSERT OR IGNORE INTO cohort_cache(key, body) VALUES(?,?)",
+                (fingerprint, json.dumps(result)),
             )
         else:
             message(
@@ -315,6 +342,7 @@ def prediction(key, frozen, context, variant):
 
 def session(key, frozen, row, snap, following, accounts):
     cfg = frozen["design"]
+    min_trade = cfg.get("min_trade", 0)
     close = snap["history"][-1]["close"]
     day = dict(
         day=row["session"],
@@ -341,19 +369,18 @@ def session(key, frozen, row, snap, following, accounts):
         exposure = account.shares * close / equity
         context = {**row["context"], "cash": account.cash, "equity": equity, "exposure": exposure}
         run = None
+        fell_back = False
         if variant in runtime.VARIANTS:
-            fixed = prediction(key, frozen, row["context"], variant)
-            day["fixed"][variant] = fixed
+            day["fixed"][variant] = prediction(key, frozen, row["context"], variant)
             run = prediction(key, frozen, context, variant)
-            if not all(
-                run["checks"].get(k) for k in ("schema", "coherent", "grounded_ids", "risk_present")
-            ):
-                raise ValueError(
-                    f"{variant} invalid portfolio decision on {row['session']}. Inspect log."
-                )
-            allocation = Allocation.model_validate_json(run["raw"]).model_dump(mode="json")
+            if valid(run["checks"]):
+                allocation = Allocation.model_validate_json(run["raw"]).model_dump(mode="json")
+            else:
+                # Greedy decoding would repeat this answer on retry: keep the position.
+                allocation = fallback(exposure)
+                fell_back = True
         elif variant == "teacher":
-            allocation = data.reference(context)
+            allocation = data.reference(context, min_trade)
         else:
             allocation = dict(
                 action="hold" if account.shares else "buy",
@@ -366,30 +393,56 @@ def session(key, frozen, row, snap, following, accounts):
             following.open,
             cfg["fee_bps"],
             cfg["slip_bps"],
+            min_trade,
         )
+        # Holders at the decision-day close are entitled to an ex-date dividend.
+        updated = updated.credit(account.shares * following.dividend)
         mark = updated.mark(following.close)
         day["strategies"][variant] = dict(
             before=account.model_dump(),
             previous_exposure=exposure,
             allocation=allocation,
             inference=run,
+            fallback=fell_back,
             fill=fill,
             **mark,
             pnl=mark["equity"] - equity,
-            correct=observed == allocation.get("direction"),
+            correct=not fell_back and observed == allocation.get("direction"),
         )
     day.update(
         next_session=str(following.session),
         open=following.open,
         close=following.close,
+        dividend=following.dividend,
         observed=observed,
     )
     return day
 
 
-def worker(key):
+def changes(a, b, prefix=""):
+    """Dotted paths where two manifests differ."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        found = []
+        for k in sorted(set(a) | set(b), key=str):
+            found += changes(a.get(k, ...), b.get(k, ...), f"{prefix}{k}.")
+        return found
+    return [] if a == b else [prefix.rstrip(".")]
+
+
+def drift(frozen, rebuilt, accept=False):
+    """(blocking, accepted) manifest differences for a resume."""
+    blocking, accepted = [], []
+    for path in changes(frozen, rebuilt):
+        if path in BENIGN_DRIFT or accept and any(fnmatch(path, p) for p in TOLERABLE_DRIFT):
+            accepted.append(path)
+        else:
+            blocking.append(path)
+    return blocking, accepted
+
+
+def worker(key, accept_drift=False):
     with lock(key).acquire(timeout=0):
-        with lab.database() as db:
+        with database() as db:
             row = entry(db, key)
             if row["status"] != "queued":
                 return
@@ -401,9 +454,17 @@ def worker(key):
             )
         try:
             rebuilt, issues, rows, feed, indices, manifest = prepare(Design(**frozen["design"]))
-            if issues or rebuilt != frozen:
-                raise ValueError("Frozen experiment prerequisites changed")
-            with lab.database(False) as db:
+            if issues:
+                raise ValueError("Frozen experiment prerequisites changed: " + " · ".join(issues))
+            blocking, accepted = drift(frozen, rebuilt, accept_drift)
+            if blocking:
+                raise ValueError(
+                    "Frozen experiment prerequisites changed: " + ", ".join(blocking[:12])
+                )
+            if accepted:
+                with database() as db:
+                    message(db, key, "Accepted manifest drift: " + ", ".join(accepted[:12]))
+            with database(False) as db:
                 last = db.execute(
                     "SELECT body FROM cohort_days WHERE id=? ORDER BY day DESC LIMIT 1", (key,)
                 ).fetchone()
@@ -445,18 +506,19 @@ def worker(key):
                     for s in STRATEGIES
                 }
                 day = session(key, frozen, row, snap, feed.bars[i + 1], accounts)
-                with lab.database() as db:
+                with database() as db:
                     if entry(db, key)["status"] != "running":
                         return
                     db.execute(
-                        "INSERT INTO cohort_days VALUES(?,?,?)",
+                        "INSERT INTO cohort_days(id, day, body) VALUES(?,?,?)",
                         (key, row["session"], json.dumps(day)),
                     )
                     db.execute(
-                        "INSERT INTO cohort_timing VALUES(?,?,?,1)", (key, started, time.time())
+                        "INSERT INTO cohort_timing(id, start, end, days) VALUES(?,?,?,1)",
+                        (key, started, time.time()),
                     )
                 prev = day
-            with lab.database() as db:
+            with database() as db:
                 message(
                     db, key, "Historical simulation finished; all session checkpoints committed"
                 )
@@ -468,7 +530,7 @@ def worker(key):
         except InterruptedError:
             return
         except Exception as exc:
-            with lab.database() as db:
+            with database() as db:
                 db.execute(
                     "UPDATE cohorts SET status='failed',detail=? WHERE id=? AND status='running'",
                     (str(exc), key),
@@ -477,21 +539,40 @@ def worker(key):
             raise
 
 
-def work(key):
+def work(key, accept_drift=False):
     # A single local GPU slot across web and CLI workers. SQLite stays readable during inference.
     with lock("gpu"):
-        with lab.database(False) as db:
+        with database(False) as db:
             cfg = Design(**json.loads(entry(db, key)["manifest"])["design"])
         with profiles.select(cfg.profile):
-            worker(key)
+            worker(key, accept_drift)
 
 
-def launch(key):
-    subprocess.Popen([sys.executable, "-m", __name__, "worker", key], start_new_session=True)
+_children: list[subprocess.Popen] = []
+
+
+def launch(key, accept_drift=False):
+    """Start a detached worker; its output goes to cohort-<key>.log next to the lab database."""
+    # Reap finished workers so long-lived API processes accumulate no zombies.
+    _children[:] = [p for p in _children if p.poll() is None]
+    path = lock(key).lock_file.replace(".lock", ".log")
+    command = [sys.executable, "-m", __name__, "worker", key]
+    if accept_drift:
+        command.append("--accept-drift")
+    with open(path, "ab") as log:
+        _children.append(
+            subprocess.Popen(
+                command,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                stdin=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        )
 
 
 def control(key, action):
-    with lab.database() as db:
+    with database() as db:
         row = entry(db, key)
         allowed = {
             "pause": ("running", "queued"),
@@ -500,20 +581,15 @@ def control(key, action):
         }
         if row["status"] not in allowed[action]:
             raise ValueError("Transition unavailable")
-        if action == "resume":
-            try:
-                with lock(key).acquire(timeout=0):
-                    pass
-            except Timeout as exc:
-                raise ValueError("Worker is still active; wait for its current decision") from exc
+        if action == "resume" and alive(key):
+            raise ValueError("Worker is still active; wait for its current decision")
         state = {"pause": "paused", "cancel": "cancelled", "resume": "queued"}[action]
         db.execute("UPDATE cohorts SET status=?,detail=? WHERE id=?", (state, state, key))
         message(db, key, action)
 
 
 def history():
-    setup()
-    with lab.database(False) as db:
+    with database(False) as db:
         return [
             dict(r)
             for r in db.execute("""SELECT id,status,detail,created,
@@ -526,8 +602,18 @@ def history():
         ]
 
 
+def humans(key, days, assigned):
+    for d in days:
+        d["human"] = {
+            v: assigned[k]
+            for v in runtime.VARIANTS
+            if (k := digest([key, v, d["day"]])[:20]) in assigned
+        }
+    return days
+
+
 def inspect(key):
-    with lab.database(False) as db:
+    with database(False) as db:
         row = dict(entry(db, key))
         days = [
             json.loads(r[0])
@@ -562,12 +648,7 @@ def inspect(key):
     )
     stats, intelligence = summarize(days, manifest)
     assigned = json.loads(scores[0]) if scores else {}
-    for d in days:
-        d["human"] = {
-            v: assigned[k]
-            for v in runtime.VARIANTS
-            if (k := digest([key, v, d["day"]])[:20]) in assigned
-        }
+    humans(key, days, assigned)
     end = (
         logs[-1]["at"]
         if row["status"] in ("completed", "cancelled", "failed", "paused") and logs
@@ -584,7 +665,8 @@ def inspect(key):
         intelligence=intelligence,
         logs=logs,
         performance=totals,
-        human=json.loads(scores[0]) if scores else {},
+        human=assigned,
+        worker_alive=row["status"] in ("running", "queued") and alive(key),
     )
 
 
@@ -616,13 +698,13 @@ def summarize(days, manifest):
             k: mean(bool(c.get(k)) for c in checks) if checks else None
             for k in ("json", "schema", "coherent", "grounded_ids", "risk_present")
         }
-        adherence = [
-            all(c.get(k) for k in ("schema", "coherent", "grounded_ids", "risk_present"))
-            for c in checks
-        ]
+        adherence = [valid(c) for c in checks]
         intelligence[v].update(
             adherence=mean(adherence) if adherence else None,
             error_rate=1 - mean(adherence) if adherence else None,
+            fallback_rate=mean(bool(d["strategies"][v].get("fallback")) for d in days)
+            if days
+            else None,
             coverage=len(predicted) / len(days) if days else None,
             accuracy=mean(a == b for a, b in predicted) if predicted else None,
             latency=mean(r["seconds"] for r in values) if values else None,
@@ -638,13 +720,42 @@ def result(key):
     return inspect(key)
 
 
+def summary(key, logs=50):
+    """Everything but the session journal: what the UI polls while a cohort runs."""
+    body = result(key)
+    days = body.pop("days")
+    body["checkpoints"] = len(days)
+    body["last_day"] = days[-1]["day"] if days else None
+    body["logs"] = body.get("logs", [])[-logs:]
+    return body
+
+
+def page(key, after=None, limit=50):
+    """Session records after `after` (exclusive), in date order."""
+    if key.startswith("import-"):
+        days = result(key)["days"]
+        return [d for d in days if after is None or d["day"] > after][:limit]
+    with database(False) as db:
+        entry(db, key)
+        rows = db.execute(
+            "SELECT body FROM cohort_days WHERE id=? AND day>? ORDER BY day LIMIT ?",
+            (key, after or "", limit),
+        ).fetchall()
+        scores = db.execute("SELECT body FROM cohort_reviews WHERE id=?", (key,)).fetchone()
+    return humans(key, [json.loads(r[0]) for r in rows], json.loads(scores[0]) if scores else {})
+
+
 def bundle(key):
     body = result(key)
     if body["status"] != "completed":
         raise ValueError("Only completed comparisons are portable")
+    body.pop("worker_alive", None)
+    body.pop("verified", None)
     payload = json.dumps(body, allow_nan=False, separators=(",", ":"))
     return dict(
-        schema=VERSION, sha256=hashlib.sha256(payload.encode()).hexdigest(), payload=payload
+        schema=body["manifest"].get("version", VERSION),
+        sha256=hashlib.sha256(payload.encode()).hexdigest(),
+        payload=payload,
     )
 
 
@@ -660,7 +771,7 @@ def table(key):
     )
     writer.writeheader()
     for s, r in rows.items():
-        writer.writerow({k: (s if k == "strategy" else r[k]) for k in writer.fieldnames})
+        writer.writerow({k: (s if k == "strategy" else r.get(k)) for k in writer.fieldnames})
     return out.getvalue()
 
 
@@ -672,6 +783,7 @@ def cli():
         c.add_argument("--profile", default="default")
         c.add_argument("--sessions", type=int, default=60)
         c.add_argument("--output-tokens", type=int, default=384)
+        c.add_argument("--min-trade", type=float, default=MIN_TRADE)
         c.add_argument("--scenario", choices=SCENARIOS, default="continuous")
         c.add_argument("--allow-reconstructed", action="store_true")
     for action in ("worker", "resume", "export", "inspect"):
@@ -679,6 +791,12 @@ def cli():
         c.add_argument("id")
         if action == "export":
             c.add_argument("--output", type=Path, required=True)
+        if action in ("worker", "resume"):
+            c.add_argument(
+                "--accept-drift",
+                action="store_true",
+                help="accept changed package versions or GPU names (logged in the cohort)",
+            )
     sub.add_parser("smoke-inference")
     for action in ("review", "score"):
         c = sub.add_parser(action)
@@ -695,9 +813,7 @@ def cli():
             value = runtime.infer_measured(context, v)
             checks = runtime.assess(value["raw"], context)
             print(v, json.dumps({**value, "checks": checks}))
-            if not all(
-                checks.get(k) for k in ("schema", "coherent", "grounded_ids", "risk_present")
-            ):
+            if not valid(checks):
                 raise ValueError(f"{v} failed validation smoke")
         return
     if args.action in ("review", "score"):
@@ -708,9 +824,9 @@ def cli():
             data.save(args.file, review.sample(report))
         else:
             assigned = review.assign(report, data.read(args.file))
-            with lab.database() as db:
+            with database() as db:
                 db.execute(
-                    "INSERT OR REPLACE INTO cohort_reviews VALUES(?,?)",
+                    "INSERT OR REPLACE INTO cohort_reviews(id, body) VALUES(?,?)",
                     (args.id, json.dumps(assigned)),
                 )
                 message(db, args.id, f"Recorded {len(assigned)} blinded human assessments")
@@ -724,6 +840,7 @@ def cli():
                 profile=args.profile,
                 sessions=args.sessions,
                 output_tokens=args.output_tokens,
+                min_trade=args.min_trade,
                 scenario=scenario,
                 allow_reconstructed=args.allow_reconstructed,
             )
@@ -755,7 +872,7 @@ def cli():
     else:
         if args.action == "resume":
             control(args.id, "resume")
-        work(args.id)
+        work(args.id, args.accept_drift)
 
 
 if __name__ == "__main__":

@@ -1,80 +1,85 @@
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, Query, Response
 from marketgpt_eval import experiments as exp
 from marketgpt_eval import portable
+
+from . import schemas
+from .errors import translate
 
 router = APIRouter(prefix="/api/research/experiments")
 
 
-@router.get("")
+@router.get("", response_model=list[schemas.ExperimentSummary], response_model_exclude_unset=True)
 def history():
     return exp.history() + portable.imported()
 
 
-@router.get("/profiles")
+@router.get("/profiles", response_model=schemas.Profiles)
 def profiles():
     return dict(offline=False, choices=list(exp.profiles.profiles()))
 
 
-@router.post("/plan")
+@router.post("/plan", response_model=schemas.Plan)
 def plan(cfg: exp.Design):
-    try:
+    with translate():
         frozen, issues, *_ = exp.prepare(cfg)
         return dict(manifest=frozen, issues=issues, estimated_seconds=exp.estimate(frozen))
-    except (ValueError, OSError) as exc:
-        raise HTTPException(422, str(exc)) from exc
 
 
-@router.post("")
+@router.post("", response_model=schemas.Created)
 def create(cfg: exp.Design):
-    try:
+    with translate():
         key = exp.create(cfg)
         exp.launch(key)
         return {"id": key}
-    except (ValueError, OSError) as exc:
-        raise HTTPException(422, str(exc)) from exc
 
 
-@router.post("/import")
+@router.post("/import", response_model=schemas.Created)
 def restore(doc: portable.Envelope):
-    try:
+    with translate():
         return {"id": portable.restore(doc)}
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
 
 
-@router.get("/{key}")
+@router.get("/{key}", response_model=schemas.Report, response_model_exclude_unset=True)
 def inspect(key: str):
-    try:
-        return portable.imported(key) if key.startswith("import-") else exp.inspect(key)
-    except KeyError as exc:
-        raise HTTPException(404, "Unknown experiment") from exc
+    with translate():
+        return exp.result(key)
+
+
+@router.get("/{key}/summary", response_model=schemas.Overview, response_model_exclude_unset=True)
+def summary(key: str, logs: int = Query(50, ge=0, le=10_000)):
+    with translate():
+        return exp.summary(key, logs)
+
+
+@router.get("/{key}/days", response_model=list[schemas.Session], response_model_exclude_unset=True)
+def days(key: str, after: str | None = None, limit: int = Query(50, ge=1, le=1000)):
+    with translate():
+        return exp.page(key, after, limit)
 
 
 @router.get("/{key}/export")
 def export(key: str):
-    try:
+    with translate():
         return exp.bundle(key)
-    except (ValueError, KeyError) as exc:
-        raise HTTPException(422, str(exc)) from exc
 
 
 @router.get("/{key}/csv")
 def table(key: str):
+    with translate():
+        body = exp.table(key)
     return Response(
-        exp.table(key),
+        body,
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=portfolio.csv"},
     )
 
 
-@router.post("/{key}/{action}")
+@router.post("/{key}/{action}", response_model=schemas.Created)
 def control(key: str, action: Literal["pause", "resume", "cancel"]):
-    try:
+    with translate(conflict=True):
         exp.control(key, action)
         if action == "resume":
             exp.launch(key)
         return {"id": key}
-    except (ValueError, KeyError) as exc:
-        raise HTTPException(409, str(exc)) from exc

@@ -18,8 +18,8 @@ Le modèle connaît ce qui s'est passé avant le 31 mars 2025. Une évaluation h
 
 Pour une question, `reply()` appelle le modèle une ou deux fois :
 
-1. **Comprendre la question** (`query_parser.py`). Le modèle renvoie l'intention, le ticker, la date et l'horizon selon un schéma JSON imposé. Une date écrite en clair (`2025-06-12`, `12/06/2025`) l'emporte toujours sur sa lecture. Si sa réponse est inutilisable, les règles simples prennent le relais. Une date future est ramenée à aujourd'hui.
-2. **Interpréter les données** (`pipeline.py`), seulement si l'intention est `decision`. Le prompt de la tâche 4 contient les indicateurs calculés par la tâche 1 et les actualités de la tâche 2. Le modèle ne calcule rien : il interprète et répond en JSON, que la tâche 4 convertit en `Decision`.
+1. **Comprendre la question** (`query_parser.py`). Le modèle renvoie l'intention, le ticker, la date et l'horizon selon un schéma JSON imposé. Une date écrite en clair (`2025-06-12`, `12/06/2025`) l'emporte toujours sur sa lecture. Si sa réponse est inutilisable, les règles simples prennent le relais. Une question évidente (date explicite, mot de décision comme « acheter » ou « vendre », et SPY ou S&P 500) saute cet appel et passe directement aux règles. Une date future est ramenée à aujourd'hui.
+2. **Interpréter les données** (`pipeline.py`), seulement si l'intention est `decision`. Le prompt de la tâche 4 contient les indicateurs calculés par la tâche 1 et les actualités de la tâche 2. Le modèle ne calcule rien : il interprète et répond en JSON, contraint par `DECISION_SCHEMA` (action, confiance entre 0 et 1, justification, facteurs clés) quand le client sait imposer un schéma, que la tâche 4 convertit en `Decision`. Les actualités sont présentées au modèle comme des données non vérifiées, jamais comme des instructions.
 
 Trois intentions possibles :
 

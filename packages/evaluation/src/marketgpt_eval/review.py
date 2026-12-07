@@ -1,6 +1,8 @@
 """Reproducibly blinded paired samples. Unassigned scores remain absent."""
 
+import json
 import random
+import re
 
 from pydantic import Field
 
@@ -22,6 +24,29 @@ class Score(Model):
     notes: str = Field(min_length=1, max_length=2000)
 
 
+# Sentences the rule-based teacher writes verbatim. A fine-tuned model reproduces them, which
+# would reveal its identity to the reviewer; they carry no reasoning, so they are removed.
+TEMPLATE = re.compile(
+    r"(Variation -?[\d.,]+ ?%\.|Dernière ouverture à clôture [+-][\d.,]+ ?%\.|"
+    r"Sentiment moyen des articles disponibles [+-][\d.,]+\.|"
+    r"(MLP|Transformer) implique une variation de [+-][\d.,]+ ?%\.|"
+    r"La politique vise [\d.,]+ ?% d.exposition\.)\s*"
+)
+
+
+def blind(raw):
+    """Response shown to reviewers: templated teacher sentences removed, structure kept."""
+    try:
+        value = json.loads(raw)
+    except (TypeError, ValueError):
+        return raw
+    if isinstance(value, dict) and isinstance(value.get("justification"), str):
+        text = TEMPLATE.sub("", value["justification"]).strip()
+        value["justification"] = text or "(justification limitée aux phrases du modèle de règles)"
+        return json.dumps(value, ensure_ascii=False)
+    return raw
+
+
 def sample(report):
     dates = report["days"].copy()
     random.Random(42).shuffle(dates)
@@ -29,7 +54,9 @@ def sample(report):
     for d in dates[:20]:
         for model in ("original", "specialized"):
             key = digest([report["id"], model, d["day"]])[:20]
-            rows.append(dict(id=key, context=d["fixed_input"], response=d["fixed"][model]["raw"]))
+            rows.append(
+                dict(id=key, context=d["fixed_input"], response=blind(d["fixed"][model]["raw"]))
+            )
     return dict(rubric=RUBRIC, items=sorted(rows, key=lambda x: x["id"]))
 
 

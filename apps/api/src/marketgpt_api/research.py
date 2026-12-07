@@ -1,17 +1,26 @@
 """Research API. Historical workers use the same durable step as the scheduled CLI."""
 
+import json
+import os
+import time
 from datetime import date
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
+from filelock import Timeout
 from marketgpt_eval import lab
+from marketgpt_eval.store import lock
 from marketgpt_eval.tape import approved_models, calendar, tape
 from marketgpt_market_data import get_market_data
 from marketgpt_news import get_news
 
+from . import schemas
+from .errors import translate
 from .observations import Observation
 
 router = APIRouter(prefix="/api/research")
+GPU_BUSY = "GPU occupé par une expérience : réessayer quand elle sera en pause ou terminée"
 
 
 @router.get("/intelligence", response_model=Observation, response_model_exclude_none=True)
@@ -52,52 +61,43 @@ def intelligence(day: date, source: Literal["team", "archive"] = "team"):
     return result
 
 
-@router.get("/runs")
+@router.get("/runs", response_model=list[schemas.RunInfo], response_model_exclude_unset=True)
 def history():
     return lab.history()
 
 
 def worker(run):
-    while lab.advance(run):
-        pass
+    """Background worker; a second one for the same run exits immediately."""
+    lab.work(run)
 
 
-@router.post("/runs", status_code=201)
+@router.post("/runs", status_code=201, response_model=schemas.Created)
 def start(cfg: lab.Config, tasks: BackgroundTasks):
-    try:
+    with translate():
         run = lab.create(cfg)
-    except (ValueError, OSError) as exc:
-        raise HTTPException(422, str(exc)) from exc
     if cfg.mode == "historical":
         tasks.add_task(worker, run)
     return {"id": run}
 
 
-@router.get("/runs/{run}")
+@router.get("/runs/{run}", response_model=schemas.Run, response_model_exclude_unset=True)
 def inspect(run: str):
-    try:
+    with translate():
         return lab.inspect(run)
-    except KeyError as exc:
-        raise HTTPException(404, "Expérience introuvable") from exc
 
 
-@router.post("/runs/{run}/{action}")
+@router.post("/runs/{run}/{action}", response_model=schemas.Created)
 def control(run: str, action: Literal["resume", "pause", "cancel"], tasks: BackgroundTasks):
-    try:
+    with translate(conflict=True):
         lab.control(run, action)
-    except KeyError as exc:
-        raise HTTPException(404, "Expérience introuvable") from exc
-    except ValueError as exc:
-        raise HTTPException(409, str(exc)) from exc
-    if action == "resume" and lab.inspect(run)["config"]["mode"] == "historical":
+        mode = lab.inspect(run)["config"]["mode"]
+    if action == "resume" and mode == "historical":
         tasks.add_task(worker, run)
     return {"id": run}
 
 
-@router.post("/synthesis")
+@router.post("/synthesis", response_model=schemas.Synthesis)
 def synthesis(day: date, source: Literal["team", "archive"] = "team"):
-    import json
-
     from marketgpt_llm.clients import LLMUnavailableError, OllamaClient
 
     snapshot = intelligence(day, source)
@@ -126,11 +126,8 @@ def synthesis(day: date, source: Literal["team", "archive"] = "team"):
     return {"text": summary, "model": client.model, "cutoff": snapshot["cutoff"]}
 
 
-@router.get("/specialization")
+@router.get("/specialization", response_model=schemas.Specialization)
 def specialization():
-    import os
-    from pathlib import Path
-
     from marketgpt_eval.training.data import read
     from marketgpt_eval.training.runtime import configuration
 
@@ -151,10 +148,23 @@ def specialization():
     )
 
 
-@router.post("/interpret")
-def interpret(day: date, model: Literal["original", "specialized", "both"] = "both"):
-    import time
+def release_model():
+    """Free the weights this process loaded, unless MARKETGPT_KEEP_MODEL=1."""
+    if os.getenv("MARKETGPT_KEEP_MODEL") == "1":
+        return
+    from marketgpt_eval.training import runtime
 
+    runtime.runtime.cache_clear()
+    try:
+        import torch
+    except ImportError:
+        return
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
+@router.post("/interpret", response_model=schemas.Interpretation)
+def interpret(day: date, model: Literal["original", "specialized", "both"] = "both"):
     from marketgpt_eval.training.data import inputs, read
     from marketgpt_eval.training.runtime import VARIANTS, assess, configuration, identity, infer
 
@@ -168,17 +178,26 @@ def interpret(day: date, model: Literal["original", "specialized", "both"] = "bo
         evidence = inputs(snap, manifest["receipts"])
     except (OSError, ValueError) as exc:
         raise HTTPException(422, str(exc)) from exc
+    # The GPU holds one model at a time, shared with Trading Lab workers and evaluate.py.
+    try:
+        gpu = lock("gpu").acquire(timeout=0)
+    except Timeout as exc:
+        raise HTTPException(409, GPU_BUSY) from exc
     answers = {}
-    for v in VARIANTS if model == "both" else (model,):
-        started = time.monotonic()
+    with gpu:
         try:
-            raw = infer(evidence, v)
-            answers[v] = dict(
-                identity=identity(v),
-                response=raw,
-                checks=assess(raw, evidence),
-                latency_s=time.monotonic() - started,
-            )
-        except (ImportError, RuntimeError, ValueError, OSError) as exc:
-            answers[v] = {"unavailable": str(exc)}
+            for v in VARIANTS if model == "both" else (model,):
+                started = time.monotonic()
+                try:
+                    raw = infer(evidence, v)
+                    answers[v] = dict(
+                        identity=identity(v),
+                        response=raw,
+                        checks=assess(raw, evidence),
+                        latency_s=time.monotonic() - started,
+                    )
+                except (ImportError, RuntimeError, ValueError, OSError) as exc:
+                    answers[v] = {"unavailable": str(exc)}
+        finally:
+            release_model()
     return dict(cutoff=snap["cutoff"], evidence=evidence, answers=answers)

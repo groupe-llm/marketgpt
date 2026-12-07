@@ -5,13 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from bisect import bisect_left, bisect_right
 from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
 import exchange_calendars as xc
-from pydantic import AwareDatetime, Field, model_validator
+from pydantic import AwareDatetime, Field, PrivateAttr, model_serializer, model_validator
 
 from .portfolio import Model
 from .profiles import setting
@@ -42,12 +43,22 @@ class Bar(Model):
     open: float = Field(gt=0)
     close: float = Field(gt=0)
     available_at: AwareDatetime
+    # Cash dividend per share with this session as ex-date: holders at the previous close
+    # receive it. Omitted from dumps when zero, so price-only archives keep their digests.
+    dividend: float = Field(default=0, ge=0)
 
     @model_validator(mode="after")
     def check_time(self):
         if self.available_at < times(self.session)[1]:
             raise ValueError("Closing price predates the exchange close")
         return self
+
+    @model_serializer(mode="wrap")
+    def _omit_zero_dividend(self, handler):
+        data = handler(self)
+        if not data.get("dividend"):
+            data.pop("dividend", None)
+        return data
 
 
 class Article(Model):
@@ -92,34 +103,63 @@ class Opening(Model):
         return self
 
 
+PRICE_ONLY = "raw-price-return-no-splits"
+WITH_DIVIDENDS = "price-return-cash-dividends"
+
+
 class Tape(Model):
     symbol: Literal["SPY"]
     kind: Literal["archive"]
-    methodology: Literal["raw-price-return-no-splits"]
+    methodology: Literal["raw-price-return-no-splits", "price-return-cash-dividends"]
     source: str = Field(min_length=1)
     version: str = Field(min_length=1)
     bars: list[Bar] = Field(min_length=2)
     news: list[Article] = []
     forecasts: list[Forecast] = []
     opening: Opening | None = None
+    _sessions: list[date] = PrivateAttr(default_factory=list)
+    _news: list[Article] = PrivateAttr(default_factory=list)
+    _published: list = PrivateAttr(default_factory=list)
 
     @model_validator(mode="after")
     def ordered(self):
         dates = [b.session for b in self.bars]
         if dates != sessions(dates[0], dates[-1]):
             raise ValueError("Expected one raw bar per consecutive exchange session")
+        if self.methodology == PRICE_ONLY and any(b.dividend for b in self.bars):
+            raise ValueError("Price-only methodology cannot carry dividends")
         return self
 
+    def model_post_init(self, _context):
+        # Indexes for snapshot(): bars are ordered by session; news is sorted once (stable).
+        self._sessions = [b.session for b in self.bars]
+        self._news = sorted(self.news, key=lambda n: n.published_at)
+        self._published = [n.published_at for n in self._news]
+
+    @property
+    def dividends(self) -> bool:
+        return self.methodology == WITH_DIVIDENDS
+
+    def bar(self, day) -> Bar | None:
+        day = date.fromisoformat(day) if isinstance(day, str) else day
+        i = bisect_left(self._sessions, day)
+        return self.bars[i] if i < len(self.bars) and self.bars[i].session == day else None
+
     def snapshot(self, day, approved=(), evaluation_start=None):
+        day = date.fromisoformat(day) if isinstance(day, str) else day
         cutoff = times(day)[1] + timedelta(minutes=15)
-        history = [b for b in self.bars if b.session <= day and b.available_at <= cutoff][-60:]
+        history = []
+        for b in reversed(self.bars[: bisect_right(self._sessions, day)]):
+            if b.available_at <= cutoff:
+                history.append(b)
+                if len(history) == 60:
+                    break
+        history.reverse()
         if not history or history[-1].session != day:
             raise ValueError("Session close unavailable at decision cutoff")
-        news = [
-            n
-            for n in self.news
-            if cutoff - timedelta(days=7) <= n.published_at and n.available_at <= cutoff
-        ]
+        lo = bisect_left(self._published, cutoff - timedelta(days=7))
+        hi = bisect_right(self._published, cutoff)
+        news = [n for n in self._news[lo:hi] if n.available_at <= cutoff]
         fit_session = calendar().date_to_session(str(evaluation_start or day), direction="next")
         fit_boundary = times(fit_session.date())[0]
         eligible = {
@@ -138,18 +178,24 @@ class Tape(Model):
             version=self.version,
             kind=self.kind,
             history=[b.model_dump(mode="json") for b in history],
-            news=[
-                n.model_dump(mode="json") for n in sorted(news, key=lambda n: n.published_at)[-10:]
-            ],
+            news=[n.model_dump(mode="json") for n in news[-10:]],
             predictions=[p.model_dump(mode="json") for p in eligible.values()],
         )
 
 
+@lru_cache(maxsize=4)
+def _load(path: str, mtime_ns: int, size: int) -> Tape:
+    return Tape.model_validate_json(Path(path).read_bytes())
+
+
 def tape():
+    """The configured archive. Parsed once per file version (path, mtime, size)."""
     path = setting("archive", "MARKETGPT_ARCHIVE")
     if not path:
         raise ValueError("MARKETGPT_ARCHIVE absent : archive horodatée requise")
-    feed = Tape.model_validate_json(Path(path).read_bytes())
+    resolved = Path(path).resolve()
+    stat = resolved.stat()
+    feed = _load(str(resolved), stat.st_mtime_ns, stat.st_size)
     if (
         feed.news
         and " | News : The Guardian" in feed.source
@@ -161,18 +207,3 @@ def tape():
 
 def approved_models():
     return sorted(set(os.getenv("MARKETGPT_APPROVED_MODELS", "").split()) - {""})
-
-
-def archive_article(item):
-    """Adapt Macéo's normalized NewsItem or ScoredNews without importing his feature branch."""
-    raw = getattr(item, "item", item)
-    values = {
-        key: getattr(raw, key) for key in ("symbol", "published_at", "available_at", "headline")
-    }
-    return Article(
-        **values,
-        source=raw.source or raw.provider_id,
-        summary=raw.summary or "",
-        url=raw.url,
-        sentiment=item.sentiment.value if raw is not item else None,
-    )

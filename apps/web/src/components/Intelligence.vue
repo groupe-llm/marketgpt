@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ModelComparison from "./ModelComparison.vue"
+import ModelComparison from './ModelComparison.vue'
 import { computed, ref, watch } from 'vue'
 import { research, usd, pct, type Snapshot } from '../research'
 import ResearchChart from './ResearchChart.vue'
@@ -53,9 +53,7 @@ watch(
 const prices = computed(() => snapshot.value?.history ?? [])
 const latest = computed(() => prices.value.at(-1))
 const change = computed(() =>
-  prices.value.length > 1
-    ? latest.value!.close / prices.value.at(-2)!.close - 1
-    : null,
+  prices.value.length > 1 ? latest.value!.close / prices.value.at(-2)!.close - 1 : null,
 )
 const trend = computed(() =>
   prices.value.length < 2
@@ -68,12 +66,9 @@ const trend = computed(() =>
 )
 const sentiment = computed(() => {
   const items =
-    snapshot.value?.news.flatMap((n) =>
-      typeof n.sentiment === 'number' ? [n.sentiment] : [],
-    ) ?? []
-  return items.length
-    ? (items.reduce((a, b) => a + b) / items.length).toFixed(2)
-    : 'Indisponible'
+    snapshot.value?.news.flatMap((n) => (typeof n.sentiment === 'number' ? [n.sentiment] : [])) ??
+    []
+  return items.length ? (items.reduce((a, b) => a + b) / items.length).toFixed(2) : 'Indisponible'
 })
 const forecasts = computed(() => snapshot.value?.predictions ?? [])
 const chartDates = computed(() => [
@@ -134,8 +129,7 @@ const agreement = computed(() => {
           <small>Tendance sur la fenêtre</small><strong>{{ trend }}</strong>
         </div>
         <div>
-          <small>Sentiment moyen · −1 à +1</small
-          ><strong>{{ sentiment }}</strong>
+          <small>Sentiment moyen · −1 à +1</small><strong>{{ sentiment }}</strong>
         </div>
       </div>
       <section>
@@ -151,10 +145,7 @@ const agreement = computed(() => {
       <div class="split">
         <section>
           <h2>Actualités disponibles</h2>
-          <article
-            v-for="n in snapshot.news"
-            :key="n.headline + n.published_at"
-          >
+          <article v-for="n in snapshot.news" :key="n.headline + n.published_at">
             <small>{{ n.source }} · {{ n.published_at }}</small>
             <h3>
               <a
@@ -162,14 +153,10 @@ const agreement = computed(() => {
                 :href="n.url"
                 target="_blank"
                 rel="noopener noreferrer"
-                >{{ n.headline }}</a
-              ><template v-else>{{ n.headline }}</template>
+                >{{ n.headline }}</a><template v-else>{{ n.headline }}</template>
             </h3>
             <p>{{ n.summary }}</p>
-            <small
-              >Sentiment {{ n.sentiment ?? '—' }} · Pertinence
-              {{ n.relevance ?? '—' }}</small
-            >
+            <small>Sentiment {{ n.sentiment ?? '—' }} · Pertinence {{ n.relevance ?? '—' }}</small>
           </article>
           <p v-if="!snapshot.news.length">Aucun article disponible.</p>
         </section>
@@ -192,9 +179,7 @@ const agreement = computed(() => {
       </div>
       <details>
         <summary>Indicateurs et provenance</summary>
-        <p>
-          {{ snapshot.source }} · {{ snapshot.version }} · {{ snapshot.cutoff }}
-        </p>
+        <p>{{ snapshot.source }} · {{ snapshot.version }} · {{ snapshot.cutoff }}</p>
         <dl v-if="snapshot.indicators">
           <template v-for="(v, k) in snapshot.indicators" :key="k"
             ><dt>{{ k }}</dt>

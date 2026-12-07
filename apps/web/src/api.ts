@@ -1,3 +1,5 @@
+import { errorMessage } from './errors'
+
 // Miroir TypeScript de `Decision` (packages/contracts/src/marketgpt_contracts/models.py).
 // Si le contrat Python change, mettre ce type à jour dans la même PR.
 export type Action = 'buy' | 'sell' | 'hold'
@@ -15,9 +17,7 @@ export interface Decision {
 }
 
 // Miroir de `DecisionReply | MessageReply` (= `ChatReply` côté Python) : réponse de /api/chat.
-export type ChatReply =
-  | { kind: 'decision'; decision: Decision }
-  | { kind: 'message'; text: string }
+export type ChatReply = { kind: 'decision'; decision: Decision } | { kind: 'message'; text: string }
 
 // Étapes d'une décision, annoncées par /api/chat/stream au moment où elles commencent.
 export type ChatStep = 'market' | 'news' | 'model'
@@ -33,7 +33,7 @@ export const ACTION_LABELS: Record<Action, string> = {
   hold: 'Conserver',
 }
 
-const UNREACHABLE = "API injoignable. Lance « npm run dev:app -w apps/web » à la racine du repo."
+const UNREACHABLE = 'API injoignable. Lance « npm run dev:app -w apps/web » à la racine du repo.'
 
 async function send(path: string, question: string): Promise<Response> {
   let res: Response
@@ -48,7 +48,8 @@ async function send(path: string, question: string): Promise<Response> {
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}))
-    if (body.detail) throw new Error(body.detail)
+    const detail = errorMessage(body.detail)
+    if (detail) throw new Error(detail)
     // Sans "detail", c'est le proxy Vite qui répond : le backend ne tourne pas.
     throw new Error(res.status >= 500 ? UNREACHABLE : `Erreur HTTP ${res.status}`)
   }
@@ -73,7 +74,10 @@ export function chat(question: string): Promise<ChatReply> {
  * Comme chat(), en suivant l'avancement : `onStep` est appelé à chaque étape réelle du pipeline.
  * Une question hors sujet n'annonce aucune étape, seulement la réponse.
  */
-export async function chatStream(question: string, onStep: (step: ChatStep) => void): Promise<ChatReply> {
+export async function chatStream(
+  question: string,
+  onStep: (step: ChatStep) => void,
+): Promise<ChatReply> {
   const res = await send('/api/chat/stream', question)
   if (!res.body) throw new Error(UNREACHABLE)
   const reader = res.body.getReader()

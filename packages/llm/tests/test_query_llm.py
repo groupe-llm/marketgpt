@@ -4,6 +4,7 @@ import json
 from datetime import date
 
 from marketgpt_contracts import Action, DecisionReply, MessageReply
+from marketgpt_decision import DECISION_SCHEMA
 from marketgpt_llm import Intent, answer, parse_query, reply, understand
 from marketgpt_llm.query_parser import MAX_REACTION_CHARS, QUERY_SCHEMA
 
@@ -26,6 +27,8 @@ class StructuredLLM:
         self.decisions = 0
 
     def complete_json(self, messages, schema):
+        if schema == DECISION_SCHEMA:
+            return self.complete(messages)
         assert schema == QUERY_SCHEMA
         self.prompts.append(messages[0]["content"])
         return self.fields if isinstance(self.fields, str) else json.dumps(self.fields)
@@ -161,3 +164,18 @@ def test_sentence_is_ignored_for_market_questions():
 def test_answer_still_always_decides():
     llm = StructuredLLM(OFF_TOPIC)
     assert answer("Hello", today=TODAY, llm=llm).ticker == "SPY"
+
+
+def test_explicit_index_decision_skips_the_extraction_call():
+    llm = StructuredLLM(OFF_TOPIC)  # would classify as off-topic if it were asked
+    out = reply("SPY au 2025-06-03, j'achète ou je vends ?", today=TODAY, llm=llm)
+    assert isinstance(out, DecisionReply) and out.decision.as_of == date(2025, 6, 3)
+    assert llm.prompts == [] and llm.decisions == 1
+
+
+def test_other_asset_with_a_date_still_asks_the_llm():
+    llm = StructuredLLM(
+        {"intention": "hors_perimetre", "ticker": "SPY", "as_of": "", "horizon_days": 5}
+    )
+    out = reply("Tesla au 2025-06-03, je vends ?", today=TODAY, llm=llm)
+    assert isinstance(out, MessageReply) and len(llm.prompts) == 1 and llm.decisions == 0

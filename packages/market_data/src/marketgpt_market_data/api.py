@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import csv
 import os
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 from marketgpt_contracts import MarketData, PricePoint
@@ -26,19 +26,6 @@ def get_market_data(ticker: str, as_of: date, lookback: int = 60) -> MarketData:
         history=[PricePoint(date=d, close=c) for d, c in series[-lookback:]],
         source="yahoo",
     )
-
-
-def get_forward_return(ticker: str, as_of: date, horizon_days: int) -> float:
-    """Rendement réalisé entre as_of et as_of + horizon_days jours de bourse.
-
-    ⚠ Regarde le futur : réservé à l'ÉVALUATION (tâche 5), jamais au pipeline de décision.
-    """
-    end = as_of + timedelta(days=horizon_days * 2 + 10)
-    series = _load_series(ticker, end)
-    idx = max(i for i, (d, _) in enumerate(series) if d <= as_of)
-    if idx + horizon_days >= len(series):
-        raise ValueError(f"Pas assez de données après {as_of} pour un horizon de {horizon_days}j")
-    return series[idx + horizon_days][1] / series[idx][1] - 1
 
 
 def _load_series(ticker: str, end: date) -> list[tuple[date, float]]:

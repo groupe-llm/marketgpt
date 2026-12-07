@@ -52,22 +52,28 @@ function fresh() {
   <aside class="sidebar" :class="{ open }">
     <div class="brand">
       <span class="name">Conversations</span>
-      <button class="icon-btn close" aria-label="Fermer l'historique" @click="emit('close')">✕</button>
+      <button class="icon-btn close" aria-label="Fermer l'historique" @click="emit('close')">
+        ✕
+      </button>
     </div>
 
-    <button class="new" @click="fresh">
-      <span aria-hidden="true">＋</span> Nouvelle analyse
-    </button>
+    <button class="new" @click="fresh"><span aria-hidden="true">＋</span> Nouvelle analyse</button>
 
     <label class="search">
-      <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" /><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
-      <input v-model="search" type="search" placeholder="Rechercher" aria-label="Rechercher une conversation" />
+      <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2" />
+        <path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+      </svg>
+      <input
+        v-model="search"
+        type="search"
+        placeholder="Rechercher"
+        aria-label="Rechercher une conversation"
+      />
     </label>
 
     <nav class="history" aria-label="Historique des conversations">
-      <p v-if="!state.conversations.length" class="empty">
-        Tes analyses apparaîtront ici.
-      </p>
+      <p v-if="!state.conversations.length" class="empty">Tes analyses apparaîtront ici.</p>
       <p v-else-if="!groups.length" class="empty">Aucun résultat.</p>
 
       <section v-for="g in groups" :key="g.label">
@@ -83,17 +89,28 @@ function fresh() {
               <span class="title">{{ c.title }}</span>
               <span v-if="state.pending[c.id]" class="spinner" aria-label="En cours" />
             </button>
-            <button class="icon-btn del" aria-label="Supprimer la conversation" @click.stop="removeConversation(c.id)">
-              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <button
+              class="icon-btn del"
+              aria-label="Supprimer la conversation"
+              @click.stop="removeConversation(c.id)"
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                <path
+                  d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
             </button>
           </li>
         </ul>
       </section>
     </nav>
 
-    <footer class="foot">
-      Historique enregistré dans ce navigateur uniquement.
-    </footer>
+    <footer class="foot">Historique enregistré dans ce navigateur uniquement.</footer>
   </aside>
 </template>
 
@@ -108,7 +125,12 @@ function fresh() {
   border-right: 1px solid var(--border);
   min-width: 0;
 }
-.brand { display: flex; align-items: center; gap: 10px; padding: 4px 6px 8px; }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px 8px;
+}
 .logo {
   display: grid;
   place-items: center;
@@ -118,8 +140,15 @@ function fresh() {
   background: var(--accent);
   color: var(--accent-ink);
 }
-.name { font-weight: 600; letter-spacing: -0.01em; font-size: 16px; }
-.close { margin-left: auto; display: none; }
+.name {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-size: 16px;
+}
+.close {
+  margin-left: auto;
+  display: none;
+}
 .new {
   display: flex;
   align-items: center;
@@ -133,7 +162,9 @@ function fresh() {
   font-weight: 600;
   cursor: pointer;
 }
-.new:hover { border-color: var(--accent-line); }
+.new:hover {
+  border-color: var(--accent-line);
+}
 .search {
   display: flex;
   align-items: center;
@@ -154,8 +185,17 @@ function fresh() {
   font-size: 13.5px;
   outline: none;
 }
-.history { flex: 1; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
-.empty { color: var(--muted); font-size: 13px; padding: 8px 6px; }
+.history {
+  flex: 1;
+  overflow-y: auto;
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+.empty {
+  color: var(--muted);
+  font-size: 13px;
+  padding: 8px 6px;
+}
 h3 {
   font-size: 11px;
   font-weight: 600;
@@ -164,10 +204,25 @@ h3 {
   color: var(--muted);
   margin: 14px 6px 6px;
 }
-ul { list-style: none; margin: 0; padding: 0; }
-li { position: relative; display: flex; align-items: center; border-radius: 10px; }
-li:hover, li.active { background: var(--hover); }
-li.active .title { color: var(--text); font-weight: 600; }
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 10px;
+}
+li:hover,
+li.active {
+  background: var(--hover);
+}
+li.active .title {
+  color: var(--text);
+  font-weight: 600;
+}
 .item {
   flex: 1;
   min-width: 0;
@@ -183,13 +238,36 @@ li.active .title { color: var(--text); font-weight: 600; }
   text-align: left;
   cursor: pointer;
 }
-.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--track); }
-.dot[data-action='buy'] { background: var(--buy); }
-.dot[data-action='sell'] { background: var(--sell); }
-.dot[data-action='hold'] { background: var(--hold); }
-.del { opacity: 0; margin-right: 4px; }
-li:hover .del, li.active .del, .del:focus-visible { opacity: 1; }
+.title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--track);
+}
+.dot[data-action='buy'] {
+  background: var(--buy);
+}
+.dot[data-action='sell'] {
+  background: var(--sell);
+}
+.dot[data-action='hold'] {
+  background: var(--hold);
+}
+.del {
+  opacity: 0;
+  margin-right: 4px;
+}
+li:hover .del,
+li.active .del,
+.del:focus-visible {
+  opacity: 1;
+}
 .spinner {
   flex: none;
   margin-left: auto;
@@ -200,8 +278,17 @@ li:hover .del, li.active .del, .del:focus-visible { opacity: 1; }
   border-top-color: var(--accent-line);
   animation: spin 0.8s linear infinite;
 }
-@keyframes spin { to { transform: rotate(360deg); } }
-.foot { font-size: 11.5px; color: var(--muted); padding: 8px 6px 0; border-top: 1px solid var(--border); }
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.foot {
+  font-size: 11.5px;
+  color: var(--muted);
+  padding: 8px 6px 0;
+  border-top: 1px solid var(--border);
+}
 
 @media (max-width: 860px) {
   .sidebar {
@@ -213,8 +300,14 @@ li:hover .del, li.active .del, .del:focus-visible { opacity: 1; }
     transition: transform 0.22s ease;
     box-shadow: var(--shadow);
   }
-  .sidebar.open { transform: none; }
-  .close { display: grid; }
-  .del { opacity: 1; }
+  .sidebar.open {
+    transform: none;
+  }
+  .close {
+    display: grid;
+  }
+  .del {
+    opacity: 1;
+  }
 }
 </style>

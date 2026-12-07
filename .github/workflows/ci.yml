@@ -11,9 +11,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv sync --all-packages
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - run: uv sync --all-packages --locked
       - run: uv run ruff check .
+      - run: uv run ruff format --check .
       - run: uv run pytest
+      - name: OpenAPI document matches the API
+        run: |
+          uv run python -m marketgpt_api.openapi apps/web/openapi.json
+          git diff --exit-code apps/web/openapi.json
 
   web:
     runs-on: ubuntu-latest
@@ -24,4 +32,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Generated API types match openapi.json
+        run: |
+          npm run gen:api -w apps/web
+          git diff --exit-code apps/web/src/generated
+      - run: npm run lint -w apps/web
+      - run: npm run test -w apps/web
       - run: npm run build -w apps/web

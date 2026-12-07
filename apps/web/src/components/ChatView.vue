@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import ModelComparison from "./ModelComparison.vue"
+import ModelComparison from './ModelComparison.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { chatStream, type ChatStep } from '../api'
 import { activeConversation, ensureConversation, pushMessage, state, uid } from '../store'
@@ -39,11 +39,14 @@ async function scrollToEnd() {
   scroller.value?.scrollTo({ top: scroller.value.scrollHeight, behavior: 'smooth' })
 }
 watch(() => [messages.value.length, busy.value, step.value], scrollToEnd)
-watch(() => state.activeId, async () => {
-  await nextTick()
-  scroller.value?.scrollTo({ top: scroller.value.scrollHeight })
-  textarea.value?.focus()
-})
+watch(
+  () => state.activeId,
+  async () => {
+    await nextTick()
+    scroller.value?.scrollTo({ top: scroller.value.scrollHeight })
+    textarea.value?.focus()
+  },
+)
 
 function autosize() {
   const el = textarea.value
@@ -84,26 +87,34 @@ function onKey(e: KeyboardEvent) {
   }
 }
 
-const time = (at: number) => new Date(at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+const time = (at: number) =>
+  new Date(at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
 </script>
 
 <template>
   <section class="chat">
     <header class="topbar">
       <button class="icon-btn menu" aria-label="Ouvrir l'historique" @click="emit('open-sidebar')">
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path
+            d="M4 7h16M4 12h16M4 17h10"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </svg>
       </button>
       <h2>{{ conv?.title ?? 'Nouvelle analyse' }}</h2>
       <span class="badge">SPY · S&amp;P 500</span>
     </header>
 
     <div ref="scroller" class="scroll">
-
       <!-- Écran d'accueil -->
       <div v-if="!messages.length" class="welcome">
         <h1>Analyser le marché</h1>
         <p class="lede">
-          Choisissez une séance de SPY pour examiner les signaux disponibles et obtenir une décision argumentée.
+          Choisissez une séance de SPY pour examiner les signaux disponibles et obtenir une décision
+          argumentée.
         </p>
         <div class="suggestions">
           <button v-for="s in SUGGESTIONS" :key="s.q" class="suggestion" @click="send(s.q)">
@@ -135,7 +146,12 @@ const time = (at: number) => new Date(at).toLocaleTimeString('fr-FR', { hour: '2
 
         <li v-if="busy" class="row assistant">
           <div v-if="step >= 0" class="thinking" aria-live="polite">
-            <div v-for="(s, i) in STEPS" :key="s.key" class="step" :class="{ done: i < step, now: i === step }">
+            <div
+              v-for="(s, i) in STEPS"
+              :key="s.key"
+              class="step"
+              :class="{ done: i < step, now: i === step }"
+            >
               <span class="tick" />{{ s.label }}
             </div>
           </div>
@@ -159,16 +175,32 @@ const time = (at: number) => new Date(at).toLocaleTimeString('fr-FR', { hour: '2
           @keydown="onKey"
         />
         <button class="send" :disabled="!input.trim() || busy" aria-label="Envoyer">
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+            <path
+              d="M12 19V5M5 12l7-7 7 7"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
         </button>
       </div>
-      <p class="hint">Entrée pour envoyer · Maj + Entrée pour aller à la ligne · Pas un conseil financier.</p>
+      <p class="hint">
+        Entrée pour envoyer · Maj + Entrée pour aller à la ligne · Pas un conseil financier.
+      </p>
     </form>
   </section>
 </template>
 
 <style scoped>
-.chat { display: flex; flex-direction: column; height: 100%; min-width: 0; }
+.chat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+}
 
 .topbar {
   display: flex;
@@ -188,7 +220,9 @@ const time = (at: number) => new Date(at).toLocaleTimeString('fr-FR', { hour: '2
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.menu { display: none; }
+.menu {
+  display: none;
+}
 .badge {
   display: inline-flex;
   align-items: center;
@@ -200,23 +234,58 @@ const time = (at: number) => new Date(at).toLocaleTimeString('fr-FR', { hour: '2
   border-radius: 999px;
   white-space: nowrap;
 }
-.live { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+.live {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
 
-.scroll { flex: 1; overflow-y: auto; padding: 28px 24px 12px; }
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 28px 24px 12px;
+}
 
 /* Accueil */
-.comparison-tools { max-width: 720px; margin: 24px auto; }
-.welcome { max-width: 720px; margin: 6vh auto 0; }
-.kicker { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent-line); font-weight: 600; }
+.comparison-tools {
+  max-width: 720px;
+  margin: 24px auto;
+}
+.welcome {
+  max-width: 720px;
+  margin: 6vh auto 0;
+}
+.kicker {
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent-line);
+  font-weight: 600;
+}
 h1 {
   font-size: clamp(34px, 6vw, 56px);
   line-height: 1.02;
   letter-spacing: -0.035em;
   margin: 14px 0 16px;
 }
-h1 em { font-style: normal; color: var(--accent-line); }
-.lede { color: var(--text-2); font-size: 16px; line-height: 1.6; max-width: 560px; margin: 0 0 28px; }
-.suggestions { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+h1 em {
+  font-style: normal;
+  color: var(--accent-line);
+}
+.lede {
+  color: var(--text-2);
+  font-size: 16px;
+  line-height: 1.6;
+  max-width: 560px;
+  margin: 0 0 28px;
+}
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
 .suggestion {
   display: flex;
   flex-direction: column;
@@ -229,17 +298,45 @@ h1 em { font-style: normal; color: var(--accent-line); }
   color: var(--text);
   font: inherit;
   cursor: pointer;
-  transition: border-color 0.15s, transform 0.15s;
+  transition:
+    border-color 0.15s,
+    transform 0.15s;
 }
-.suggestion:hover { border-color: var(--accent-line); transform: translateY(-1px); }
-.s-label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-.s-q { font-size: 14px; }
+.suggestion:hover {
+  border-color: var(--accent-line);
+  transform: translateY(-1px);
+}
+.s-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.s-q {
+  font-size: 14px;
+}
 
 /* Fil */
-.thread { list-style: none; margin: 0 auto; padding: 0; max-width: 760px; display: flex; flex-direction: column; gap: 18px; }
-.row { display: flex; flex-direction: column; gap: 4px; }
-.row.user { align-items: flex-end; }
-.row.reply { align-items: flex-start; }
+.thread {
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.row.user {
+  align-items: flex-end;
+}
+.row.reply {
+  align-items: flex-start;
+}
 .row.reply .bubble {
   border-radius: 16px 16px 16px 4px;
   background: var(--panel);
@@ -256,7 +353,11 @@ h1 em { font-style: normal; color: var(--accent-line); }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-time { font-size: 11px; color: var(--muted); padding: 0 4px; }
+time {
+  font-size: 11px;
+  color: var(--muted);
+  padding: 0 4px;
+}
 .error {
   padding: 12px 16px;
   border-radius: 14px;
@@ -276,13 +377,38 @@ time { font-size: 11px; color: var(--muted); padding: 0 4px; }
   font-size: 13.5px;
   color: var(--muted);
 }
-.step { display: flex; align-items: center; gap: 10px; transition: color 0.2s; }
-.step.now { color: var(--text); }
-.step.done { color: var(--text-2); }
-.tick { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--track); }
-.step.now .tick { border-color: var(--accent-line); border-top-color: transparent; animation: spin 0.8s linear infinite; }
-.step.done .tick { background: var(--accent-line); border-color: var(--accent-line); }
-@keyframes spin { to { transform: rotate(360deg); } }
+.step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transition: color 0.2s;
+}
+.step.now {
+  color: var(--text);
+}
+.step.done {
+  color: var(--text-2);
+}
+.tick {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid var(--track);
+}
+.step.now .tick {
+  border-color: var(--accent-line);
+  border-top-color: transparent;
+  animation: spin 0.8s linear infinite;
+}
+.step.done .tick {
+  background: var(--accent-line);
+  border-color: var(--accent-line);
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .typing {
   display: inline-flex;
   align-self: flex-start;
@@ -299,12 +425,27 @@ time { font-size: 11px; color: var(--muted); padding: 0 4px; }
   background: var(--muted);
   animation: blink 1.2s ease-in-out infinite;
 }
-.typing span:nth-child(2) { animation-delay: 0.15s; }
-.typing span:nth-child(3) { animation-delay: 0.3s; }
-@keyframes blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+.typing span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.typing span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes blink {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
 
 /* Saisie */
-.composer { padding: 10px 24px 18px; }
+.composer {
+  padding: 10px 24px 18px;
+}
 .field {
   max-width: 760px;
   margin: 0 auto;
@@ -317,7 +458,9 @@ time { font-size: 11px; color: var(--muted); padding: 0 4px; }
   background: var(--panel);
   box-shadow: var(--shadow-soft);
 }
-.field:focus-within { border-color: var(--accent-line); }
+.field:focus-within {
+  border-color: var(--accent-line);
+}
 textarea {
   flex: 1;
   resize: none;
@@ -343,15 +486,37 @@ textarea {
   color: var(--accent-ink);
   cursor: pointer;
 }
-.send:disabled { background: var(--track); color: var(--muted); cursor: default; }
-.hint { max-width: 760px; margin: 8px auto 0; font-size: 11.5px; color: var(--muted); text-align: center; }
+.send:disabled {
+  background: var(--track);
+  color: var(--muted);
+  cursor: default;
+}
+.hint {
+  max-width: 760px;
+  margin: 8px auto 0;
+  font-size: 11.5px;
+  color: var(--muted);
+  text-align: center;
+}
 
 @media (max-width: 860px) {
-  .menu { display: grid; }
-  .topbar { padding: 12px 16px; }
-  .scroll { padding: 20px 16px 8px; }
-  .composer { padding: 8px 16px 14px; }
-  .badge { display: none; }
-  .bubble { max-width: 92%; }
+  .menu {
+    display: grid;
+  }
+  .topbar {
+    padding: 12px 16px;
+  }
+  .scroll {
+    padding: 20px 16px 8px;
+  }
+  .composer {
+    padding: 8px 16px 14px;
+  }
+  .badge {
+    display: none;
+  }
+  .bubble {
+    max-width: 92%;
+  }
 }
 </style>

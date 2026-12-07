@@ -62,7 +62,7 @@ def download(ticker: str = "SPY", start: date = FIRST_SESSION, end: date | None 
     )
     if df is None or df.empty:
         raise RuntimeError(f"Aucune donnée renvoyée par Yahoo pour {ticker}")
-    df = df[[*COLUMNS, "Stock Splits"]].copy()
+    df = df[[*COLUMNS, "Dividends", "Stock Splits"]].copy()
     df.index = pd.to_datetime(df.index).date
     df.index.name = "session"
     df[COLUMNS[:-1]] = df[COLUMNS[:-1]].round(DECIMALS)
@@ -118,13 +118,17 @@ def to_tape(df, start: date, end: date, version: str) -> dict:
         raise ValueError("Archive refusée : " + " ; ".join(problems))
     import yfinance as yf
 
+    dividends = window["Dividends"] if "Dividends" in window else None
+    if dividends is not None and (dividends.isna().any() or (dividends < 0).any()):
+        raise ValueError("Archive refusée : dividendes manquants ou négatifs")
     return dict(
         symbol="SPY",
         kind="archive",
-        methodology="raw-price-return-no-splits",
+        methodology="price-return-cash-dividends",
         source=(
             f"Yahoo Finance via yfinance {yf.__version__}, auto_adjust=False "
-            "(reconstruction rétrospective, révisions possibles, dividendes exclus). "
+            "(reconstruction rétrospective, révisions possibles ; dividendes en espèces "
+            "à la date de détachement, non réinvestis). "
             "Disponibilité estimée : clôture XNYS + "
             f"{int(PUBLICATION_DELAY.total_seconds() // 60)} min."
         ),
@@ -135,6 +139,11 @@ def to_tape(df, start: date, end: date, version: str) -> dict:
                 open=float(row.Open),
                 close=float(row.Close),
                 available_at=available_at(d).isoformat(),
+                **(
+                    {"dividend": float(row.Dividends)}
+                    if dividends is not None and row.Dividends
+                    else {}
+                ),
             )
             for d, row in window.iterrows()
         ],

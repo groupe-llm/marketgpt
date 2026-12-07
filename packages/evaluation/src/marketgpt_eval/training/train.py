@@ -4,12 +4,13 @@ import argparse
 import importlib.metadata
 import json
 import shutil
-import subprocess
 import time
 from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from marketgpt_eval.provenance import code_identity
 
 from .data import PROMPT, digest, messages, read, save, verified
 
@@ -130,7 +131,7 @@ def train(cfg, smoke=False, resume=False):
         config=cfg.model_dump(mode="json"),
         dataset=digest(manifest),
         prompt=digest(PROMPT),
-        code=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+        code=code_identity(),
         smoke=smoke,
     )
     checkpoint = None

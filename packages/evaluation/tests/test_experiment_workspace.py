@@ -11,6 +11,8 @@ from marketgpt_eval import portable
 from marketgpt_eval.tape import Bar, Tape, sessions, times
 from marketgpt_eval.training import data, runtime
 
+EX_DATE, DIVIDEND = "2025-03-21", 1.75
+
 
 def install_fixture(root, patcher):
     from math import sin
@@ -22,13 +24,14 @@ def install_fixture(root, patcher):
             open=100 + i * 0.15 + 2 * sin(i / 3),
             close=100 + i * 0.16 + 2.2 * sin((i + 1) / 3),
             available_at=times(d)[1],
+            dividend=DIVIDEND if str(d) == EX_DATE else 0,
         )
         for i, d in enumerate(days)
     ]
     feed = Tape(
         symbol="SPY",
         kind="archive",
-        methodology="raw-price-return-no-splits",
+        methodology="price-return-cash-dividends",
         version="Synthetic validation fixture",
         source="Synthetic prices and scripted inference",
         bars=bars,
@@ -184,18 +187,90 @@ def test_blinded_review_and_profiles(study, tmp_path, monkeypatch):
     assert exp.estimate(report["manifest"]) > 0
 
 
-def test_invalid_sequential_decision_is_visible(study, monkeypatch):
-    key = exp.create(exp.Design(sessions=1))
+def test_invalid_answers_fall_back_and_are_measured(study, monkeypatch):
+    key = exp.create(exp.Design(sessions=3))
     monkeypatch.setattr(
         runtime,
         "infer_measured",
         lambda *_: dict(raw="bad JSON", tokens_in=3, tokens_out=2, gpu_bytes=None),
     )
-    with pytest.raises(ValueError, match="invalid portfolio decision"):
-        exp.work(key)
+    exp.work(key)
     report = exp.inspect(key)
-    assert report["status"] == "failed" and report["days"] == []
-    assert report["performance"]["failures"] == 2
+    assert report["status"] == "completed" and len(report["days"]) == 3
+    for v in runtime.VARIANTS:
+        assert report["intelligence"][v]["fallback_rate"] == 1
+        assert report["metrics"][v]["transactions"] == 0
+    for d in report["days"]:
+        row = d["strategies"]["original"]
+        assert row["fallback"] and row["fill"] is None and row["allocation"]["action"] == "hold"
+        assert not row["correct"]
+    assert report["performance"]["failures"] == 12
     assert any("bad JSON" in item["message"] for item in report["logs"])
-    with pytest.raises(ValueError, match="completed"):
-        exp.bundle(key)
+    doc = exp.bundle(key)
+    assert portable.imported(portable.restore(portable.Envelope(**doc)))["verified"]
+
+
+def test_dividend_credited_to_holders(study):
+    cfg, feed = study
+    dates = [str(b.session) for b in feed.bars]
+    i = dates.index(EX_DATE)
+    key = exp.create(exp.Design(start=dates[i - 3], end=dates[i - 1]))
+    exp.work(key)
+    report = exp.inspect(key)
+    day = report["days"][-1]
+    assert day["next_session"] == EX_DATE and day["dividend"] == DIVIDEND
+    passive = day["strategies"]["passive"]
+    assert passive["account"]["dividends"] == pytest.approx(passive["before"]["shares"] * DIVIDEND)
+    assert report["metrics"]["passive"]["dividends"] > 0
+    assert all(not d["dividend"] for d in report["days"][:-1])
+
+
+def test_teacher_respects_rebalance_band(study):
+    key = exp.create(exp.Design(sessions=20, min_trade=0.5))
+    exp.work(key)
+    report = exp.inspect(key)
+    assert report["metrics"]["teacher"]["transactions"] <= 2
+    for d in report["days"]:
+        row = d["strategies"]["teacher"]
+        if abs(row["allocation"]["target"] - row["previous_exposure"]) < 0.5:
+            assert row["allocation"]["action"] == "hold"
+
+
+def test_resume_reports_drift(study, monkeypatch):
+    key = exp.create(exp.Design(sessions=2))
+    with exp.database() as db:
+        row = exp.entry(db, key)
+        frozen = json.loads(row["manifest"])
+        frozen["code"]["commit"] = "0" * 40
+        frozen["models"]["original"]["packages"] = {"torch": "0.0"}
+        db.execute("UPDATE cohorts SET manifest=? WHERE id=?", (json.dumps(frozen), key))
+    with pytest.raises(ValueError, match=r"changed: models\.original\.packages"):
+        exp.work(key)
+    exp.control(key, "resume")
+    exp.work(key, accept_drift=True)
+    report = exp.inspect(key)
+    assert report["status"] == "completed"
+    assert any("Accepted manifest drift" in log["message"] for log in report["logs"])
+
+
+def test_worker_liveness(study):
+    key = exp.create(exp.Design(sessions=1))
+    assert not exp.inspect(key)["worker_alive"]
+    with exp.lock(key):
+        assert exp.alive(key)
+        with pytest.raises(ValueError, match="still active"):
+            exp.control(key, "resume")
+    assert not exp.alive(key)
+
+
+def test_summary_and_pages(study):
+    key = exp.create(exp.Design(sessions=5))
+    exp.work(key)
+    full = exp.inspect(key)
+    light = exp.summary(key)
+    assert "days" not in light and light["checkpoints"] == 5 and light["metrics"] == full["metrics"]
+    first = exp.page(key, limit=2)
+    rest = exp.page(key, after=first[-1]["day"])
+    assert first + rest == full["days"]
+    with pytest.raises(KeyError):
+        exp.page("missing")

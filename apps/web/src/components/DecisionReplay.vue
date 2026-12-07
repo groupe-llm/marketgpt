@@ -1,12 +1,5 @@
 <script setup lang="ts">
-import {
-  computed,
-  defineAsyncComponent,
-  onBeforeUnmount,
-  onMounted,
-  ref,
-  watch,
-} from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   strategies,
   names,
@@ -15,6 +8,7 @@ import {
   number,
   percent,
   pretty,
+  actions,
   type Report,
 } from '../experiment'
 const Chart = defineAsyncComponent(() => import('./ResearchChart.vue'))
@@ -27,10 +21,7 @@ const d = computed(() => props.run.days[index.value])
 let timer: ReturnType<typeof setTimeout>
 function step(delta: number) {
   playing.value = false
-  index.value = Math.max(
-    0,
-    Math.min(props.run.days.length - 1, index.value + delta),
-  )
+  index.value = Math.max(0, Math.min(props.run.days.length - 1, index.value + delta))
 }
 function key(e: KeyboardEvent) {
   if ((e.target as HTMLElement).matches('input,select,textarea,button')) return
@@ -62,39 +53,30 @@ onBeforeUnmount(() => {
     <section class="box timeline">
       <div class="section-head">
         <div>
-          <div class="eyebrow">DECISION REPLAY</div>
+          <div class="eyebrow">REJOUER LES DÉCISIONS</div>
           <h2>{{ d.day }}</h2>
         </div>
-        <span>Session {{ index + 1 }} / {{ run.days.length }}</span>
+        <span>Séance {{ index + 1 }} / {{ run.days.length }}</span>
       </div>
       <input
-        aria-label="Historical session"
+        v-model.number="index"
+        aria-label="Séance historique"
         type="range"
         min="0"
         :max="run.days.length - 1"
-        v-model.number="index"
         @input="playing = false"
       />
       <div class="commands">
-        <button
-          aria-label="Previous session"
-          :disabled="index === 0"
-          @click="step(-1)"
-        >
-          ← Previous</button
+        <button aria-label="Séance précédente" :disabled="index === 0" @click="step(-1)">
+          ← Précédente</button
         ><button @click="playing = !playing">
-          {{ playing ? 'Pause' : 'Play' }}</button
-        ><button :disabled="index === run.days.length - 1" @click="step(1)">
-          Next →</button
-        ><select aria-label="Playback speed" v-model="speed">
+          {{ playing ? 'Pause' : 'Lecture' }}</button
+        ><button :disabled="index === run.days.length - 1" @click="step(1)">Suivante →</button
+        ><select v-model="speed" aria-label="Vitesse de lecture">
           <option :value="3600">0.5×</option>
           <option :value="1800">1×</option>
           <option :value="900">2×</option></select
-        ><select
-          aria-label="Decision date"
-          v-model="index"
-          @change="playing = false"
-        >
+        ><select v-model="index" aria-label="Date de décision" @change="playing = false">
           <option v-for="(r, i) in run.days" :key="r.day" :value="i">
             {{ r.day }}
           </option>
@@ -102,98 +84,98 @@ onBeforeUnmount(() => {
       </div>
     </section>
     <section class="box">
-      <div class="eyebrow">01 / MARKET CONTEXT</div>
+      <div class="eyebrow">01 / CONTEXTE DE MARCHÉ</div>
       <div class="section-head">
-        <h2>SPY at decision time</h2>
+        <h2>SPY au moment de la décision</h2>
         <strong>{{ money(d.history.at(-1)?.close) }}</strong>
       </div>
       <small>{{ d.cutoff }} · {{ run.manifest.source }}</small>
       <div class="impact">
         <p>
-          Recent return <b>{{ percent(Number(d.signals.price_return)) }}</b>
+          Rendement récent <b>{{ percent(Number(d.signals.price_return)) }}</b>
         </p>
         <p>
-          Daily volatility
+          Volatilité journalière
           <b>{{ percent(Number(d.signals.daily_volatility)) }}</b>
         </p>
         <p>
-          Open to close
+          Ouverture à clôture
           <b>{{ percent(Number(d.signals.last_open_to_close)) }}</b>
         </p>
       </div>
       <details>
-        <summary>Price history, eligible signals and source timestamps</summary>
+        <summary>Historique des cours, signaux admis et horodatage des sources</summary>
         <Chart
           :dates="d.history.map((b) => b.session)"
           :series="[{ name: 'SPY', values: d.history.map((b) => b.close) }]"
-          label="Historical SPY closes"
+          label="Clôtures historiques de SPY"
         />
         <pre>{{ pretty({ signals: d.signals, sources: d.sources }) }}</pre>
       </details>
     </section>
     <section class="box">
-      <div class="eyebrow">02 / INDEPENDENT DECISIONS</div>
-      <h2>Portfolio instructions</h2>
+      <div class="eyebrow">02 / DÉCISIONS INDÉPENDANTES</div>
+      <h2>Ordres des portefeuilles</h2>
       <div class="cards">
-        <article
-          v-for="s in strategies"
-          :key="s"
-          :style="{ '--strategy': colors[s] }"
-        >
+        <article v-for="s in strategies" :key="s" :style="{ '--strategy': colors[s] }">
           <h3>{{ names[s] }}</h3>
-          <strong>{{ d.strategies[s].allocation.action.toUpperCase() }}</strong>
+          <strong>{{
+            actions[d.strategies[s].allocation.action] ?? d.strategies[s].allocation.action
+          }}</strong>
+          <p v-if="d.strategies[s].fallback" class="issue">Réponse invalide : position conservée</p>
           <div>
             {{ percent(d.strategies[s].previous_exposure) }} →
             {{ percent(d.strategies[s].allocation.target) }}
           </div>
           <p>{{ d.strategies[s].allocation.justification }}</p>
           <details>
-            <summary>Inspect decision</summary>
+            <summary>Examiner la décision</summary>
             <small
-              >Pre-decision cash {{ money(d.strategies[s].before.cash) }} ·
-              {{ number(d.strategies[s].before.shares, 4) }} shares</small
+              >Liquidités avant décision {{ money(d.strategies[s].before.cash) }} ·
+              {{ number(d.strategies[s].before.shares, 4) }} parts</small
             >
             <p v-if="s === 'teacher'">
-              {{ run.manifest.teacher }} · Trend outside ±0.5% selects 75% or
-              25%, otherwise 50%. Conflict, reversal or daily volatility above
-              1.5% caps exposure at 50%.
+              {{ run.manifest.teacher }} · Tendance au-delà de ±0,5 % : 75 % ou 25 %, sinon 50 %. Un
+              conflit, un retournement ou une volatilité journalière supérieure à 1,5 % plafonne
+              l'exposition à 50 %. Aucun ordre sous le rééquilibrage minimal.
             </p>
             <p>{{ d.strategies[s].allocation.evidence?.join(', ') }}</p>
             <p v-for="risk in d.strategies[s].allocation.risks" :key="risk">
               {{ risk }}
             </p>
             <p v-if="d.strategies[s].inference">
-              Confidence {{ percent(d.strategies[s].allocation.confidence) }} ·
-              {{ number(d.strategies[s].inference?.seconds) }} s generation
+              Confiance {{ percent(d.strategies[s].allocation.confidence) }} ·
+              {{ number(d.strategies[s].inference?.seconds) }} s de génération
             </p>
           </details>
         </article>
       </div>
     </section>
     <section class="box outcome">
-      <div class="eyebrow">03 / NEXT SESSION</div>
+      <div class="eyebrow">03 / SÉANCE SUIVANTE</div>
       <div class="section-head">
-        <h2>{{ reveal ? d.next_session : 'Market outcome' }}</h2>
+        <h2>{{ reveal ? d.next_session : 'Résultat du marché' }}</h2>
         <button class="primary" @click="reveal = !reveal">
-          {{ reveal ? 'Hide outcome' : 'Reveal market outcome' }}
+          {{ reveal ? 'Masquer le résultat' : 'Révéler le résultat observé' }}
         </button>
       </div>
       <Transition name="reveal"
         ><div v-if="reveal">
           <p>
-            Open {{ money(d.open) }} → Close {{ money(d.close) }} ·
+            Ouverture {{ money(d.open) }} → Clôture {{ money(d.close) }} ·
             {{ percent(d.close / d.open - 1) }}
+            <span v-if="d.dividend"> · Dividende détaché {{ money(d.dividend) }} par part</span>
           </p>
           <div class="scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Strategy</th>
-                  <th>Shares filled</th>
-                  <th>Fill price</th>
-                  <th>Costs</th>
-                  <th>Session PnL</th>
-                  <th>Equity</th>
+                  <th>Stratégie</th>
+                  <th>Parts échangées</th>
+                  <th>Prix d'exécution</th>
+                  <th>Coûts</th>
+                  <th>Gain de la séance</th>
+                  <th>Valeur</th>
                 </tr>
               </thead>
               <tbody>
@@ -204,8 +186,7 @@ onBeforeUnmount(() => {
                   <td>
                     {{
                       money(
-                        (d.strategies[s].fill?.fee ?? 0) +
-                          (d.strategies[s].fill?.slippage ?? 0),
+                        (d.strategies[s].fill?.fee ?? 0) + (d.strategies[s].fill?.slippage ?? 0),
                       )
                     }}
                   </td>
@@ -218,7 +199,7 @@ onBeforeUnmount(() => {
             </table>
           </div>
           <button :disabled="index === run.days.length - 1" @click="step(1)">
-            Continue to next session →
+            Passer à la séance suivante →
           </button>
         </div></Transition
       >

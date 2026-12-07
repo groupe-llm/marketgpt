@@ -72,9 +72,7 @@ async function compare() {
 const pair = computed(() => info.value?.portfolios)
 const days = computed(() =>
   Object.keys(pair.value?.original.journal ?? {}).filter(
-    (d) =>
-      pair.value?.original.journal[d].outcome &&
-      pair.value?.specialized.journal[d]?.outcome,
+    (d) => pair.value?.original.journal[d].outcome && pair.value?.specialized.journal[d]?.outcome,
   ),
 )
 const curves = computed(() => {
@@ -116,20 +114,15 @@ const curves = computed(() => {
     </summary>
     <p v-if="info">
       {{ info.base }} · révision {{ info.revision.slice(0, 10) }} ·
-      {{
-        info.training
-          ? 'Adaptateur enregistré'
-          : 'Adaptateur spécialisé indisponible'
-      }}
+      {{ info.training ? 'Adaptateur enregistré' : 'Adaptateur spécialisé indisponible' }}
     </p>
     <template v-if="lab"
       ><p v-if="info?.training">
         {{ info.training.config.nf4 ? 'QLoRA' : 'LoRA' }} ·
-        {{ info.training.train_examples }} exemples ·
-        {{ info.training.config.epochs }} époques ·
+        {{ info.training.train_examples }} exemples · {{ info.training.config.epochs }} époques ·
         {{ info.training.trainable }} paramètres entraînés ·
-        {{ info.training.elapsed_s.toFixed(1) }} s · pertes apprentissage /
-        validation {{ info.training.training_loss.toFixed(3) }} /
+        {{ info.training.elapsed_s.toFixed(1) }} s · pertes apprentissage / validation
+        {{ info.training.training_loss.toFixed(3) }} /
         {{ info.training.validation.eval_loss.toFixed(3) }}
       </p>
       <p v-if="!pair">Aucun replay comparatif enregistré.</p>
@@ -137,16 +130,12 @@ const curves = computed(() => {
         <p class="notice">{{ pair.original.manifest.source }}</p>
         <p v-for="(r, v) in pair" :key="v">
           {{ v }} · {{ r.status }} · {{ usd(r.metrics.final) }} · rendement
-          {{ pct(r.metrics.total_return) }} · repli
-          {{ pct(r.metrics.max_drawdown) }} · frais {{ usd(r.metrics.fees) }} ·
-          {{ r.metrics.sessions }} séances
+          {{ pct(r.metrics.total_return) }} · repli {{ pct(r.metrics.max_drawdown) }} · frais
+          {{ usd(r.metrics.fees) }} · {{ r.metrics.sessions }} séances
         </p>
         <ResearchChart
           v-if="days.length"
-          :dates="[
-            days[0],
-            ...days.map((d) => pair!.original.journal[d].outcome!.session),
-          ]"
+          :dates="[days[0], ...days.map((d) => pair!.original.journal[d].outcome!.session)]"
           :series="curves"
           label="Deux portefeuilles Qwen et SPY"
         />
@@ -157,14 +146,16 @@ const curves = computed(() => {
             <option v-for="d in days" :key="d">{{ d }}</option>
           </select></label
         >
-        <div v-if="session" v-for="(r, v) in pair" :key="v">
-          <h3>{{ v }}</h3>
-          <p>{{ r.journal[session]?.decision.allocation.justification }}</p>
-          <details>
-            <summary>Contexte, décision et résultat</summary>
-            <pre>{{ JSON.stringify(r.journal[session], null, 2) }}</pre>
-          </details>
-        </div></template
+        <template v-if="session">
+          <div v-for="(r, v) in pair" :key="v">
+            <h3>{{ v }}</h3>
+            <p>{{ r.journal[session]?.decision.allocation.justification }}</p>
+            <details>
+              <summary>Contexte, décision et résultat</summary>
+              <pre>{{ JSON.stringify(r.journal[session], null, 2) }}</pre>
+            </details>
+          </div>
+        </template></template
       >
       <details v-if="info?.fixed">
         <summary>Scores à entrées identiques</summary>
@@ -173,12 +164,10 @@ const curves = computed(() => {
     ><template v-else
       ><p>Scénario commun · 10 000 USD, exposition initiale de 50 %.</p>
       <form @submit.prevent="compare">
-        <input
-          aria-label="Séance SPY"
-          type="date"
-          required
-          v-model="date"
-        /><select aria-label="Modèle" v-model="model">
+        <input v-model="date" aria-label="Séance SPY" type="date" required /><select
+          v-model="model"
+          aria-label="Modèle"
+        >
           <option value="both">Comparer les deux</option>
           <option value="original">Qwen original</option>
           <option value="specialized">Qwen spécialisé</option></select
@@ -195,13 +184,11 @@ const curves = computed(() => {
           <h3>{{ v }}</h3>
           <p>{{ r.unavailable }}</p>
           <pre v-if="r.response">{{ r.response }}</pre>
-          <small v-if="r.latency_s"
-            >{{ r.latency_s.toFixed(2) }} s · {{ r.identity }}</small
-          >
+          <small v-if="r.latency_s">{{ r.latency_s.toFixed(2) }} s · {{ r.identity }}</small>
         </div></template
       ></template
     >
-    <p role="alert" v-if="error">{{ error }}</p>
+    <p v-if="error" role="alert">{{ error }}</p>
   </details>
 </template>
 <style scoped>

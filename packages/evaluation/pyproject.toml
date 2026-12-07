@@ -9,7 +9,7 @@ dependencies = [
     "marketgpt-llm",
     "exchange-calendars>=4.13.4",
     "filelock>=3.13",
-    "jinja2>=3.1",
+    "jinja2>=3.1",  # required by tokenizer.apply_chat_template (Qwen chat template)
 ]
 
 [tool.uv.sources]

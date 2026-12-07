@@ -28,7 +28,7 @@ from marketgpt_contracts import (
     NewsFn,
     Query,
 )
-from marketgpt_decision import build_messages, parse_decision
+from marketgpt_decision import DECISION_SCHEMA, build_messages, parse_decision
 from marketgpt_market_data import get_market_data
 from marketgpt_news import get_news
 
@@ -84,7 +84,10 @@ def _decision_events(
     yield Step.NEWS
     news = news_fn(query.ticker, query.as_of)
     yield Step.MODEL
-    raw = llm.complete(build_messages(query, market, news))
+    messages = build_messages(query, market, news)
+    # Génération contrainte par le schéma quand le client le permet (Ollama) : moins de 502.
+    structured = getattr(llm, "complete_json", None)
+    raw = structured(messages, DECISION_SCHEMA) if structured else llm.complete(messages)
     yield DecisionReply(decision=parse_decision(raw, query))
 
 
