@@ -5,7 +5,7 @@ description = "Tâche 2 (Macéo) : collecte, dédoublonnage, filtrage et résum�
 requires-python = ">=3.11"
 dependencies = [
     "marketgpt-contracts",
-    "transformers>=5.26.0",
+    "transformers>=4.55.4,<6",
 ]
 
 [tool.uv.sources]

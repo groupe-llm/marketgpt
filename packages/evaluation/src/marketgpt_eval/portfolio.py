@@ -45,6 +45,15 @@ class Account(Model):
     def equity(self, mark):
         return self.cash + self.shares * mark
 
+    def mark(self, price):
+        equity = self.equity(price)
+        return dict(
+            account=self.model_dump(),
+            equity=equity,
+            exposure=self.shares * price / equity,
+            unrealized=self.shares * (price - self.basis),
+        )
+
     def fill(self, action, target, opening, fee_bps, slip_bps):
         """Solve target weight after costs, subject to direction and available inventory."""
         eq = self.equity(opening)

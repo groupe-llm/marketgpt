@@ -22,6 +22,8 @@ use([
 const props = defineProps<{
   dates: string[]
   series: { name: string; values: (number | null)[] }[]
+  palette?: string[]
+  unit?: string
   markers?: number[]
   label: string
 }>()
@@ -32,7 +34,7 @@ function draw() {
   const ink = getComputedStyle(host.value).getPropertyValue('--text-2').trim()
   chart.setOption(
     {
-      color: ['#4278e8', '#188862'],
+      color: props.palette ?? ['#4278e8', '#188862'],
       textStyle: { color: ink },
       animation: false,
       grid: { left: 65, right: 18, bottom: 72, top: 45 },
@@ -41,10 +43,10 @@ function draw() {
         trigger: 'axis',
         axisPointer: { type: 'cross' },
         valueFormatter: (v: number) =>
-          typeof v === 'number' ? v.toFixed(2) + ' USD' : '—',
+          typeof v === 'number' ? v.toFixed(2) + ' ' + (props.unit ?? 'USD') : '—',
       },
-      xAxis: { type: 'category', data: props.dates, boundaryGap: false },
-      yAxis: { type: 'value', scale: true, name: 'USD' },
+      xAxis: { type: 'category', data: props.dates, boundaryGap: false, axisLabel: { color: ink } },
+      yAxis: { type: 'value', scale: true, name: props.unit ?? 'USD', axisLabel: { color: ink } },
       dataZoom: [{ type: 'inside' }, { type: 'slider', height: 18, bottom: 8 }],
       series: props.series.map((s, i) => ({
         name: s.name,
@@ -73,7 +75,7 @@ onMounted(() => {
   observer = new ResizeObserver(() => chart.resize())
   observer.observe(host.value!)
 })
-watch(() => [props.dates, props.series, props.markers], draw, { deep: true })
+watch(() => [props.dates, props.series, props.markers, props.unit], draw, { deep: true })
 onBeforeUnmount(() => {
   observer?.disconnect()
   chart?.dispose()

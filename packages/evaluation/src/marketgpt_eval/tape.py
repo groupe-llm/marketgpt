@@ -14,6 +14,7 @@ import exchange_calendars as xc
 from pydantic import AwareDatetime, Field, model_validator
 
 from .portfolio import Model
+from .profiles import setting
 
 
 def digest(value):
@@ -145,7 +146,7 @@ class Tape(Model):
 
 
 def tape():
-    path = os.getenv("MARKETGPT_ARCHIVE")
+    path = setting("archive", "MARKETGPT_ARCHIVE")
     if not path:
         raise ValueError("MARKETGPT_ARCHIVE absent : archive horodatée requise")
     feed = Tape.model_validate_json(Path(path).read_bytes())
