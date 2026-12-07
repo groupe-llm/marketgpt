@@ -28,7 +28,7 @@ Ouvrir http://localhost:5173. L'API et son schéma OpenAPI sont sur http://local
 
 La navigation Vue charge les deux écrans de recherche à la demande. ECharts fournit zoom, déplacement, curseur et plage temporelle. Le client typé appelle les routes FastAPI sous `/api/research`. Les adaptateurs d'observation utilisent `get_market_data`, `get_news` et le format local `Tape`. Le moteur importe le client Ollama de l'équipe, avec un schéma d'allocation propre à l'évaluation. Les membres de l'équipe conservent leurs modules, prompts du chat et contrats historiques.
 
-Le service d'évaluation contient trois unités. `tape.py` contrôle les dates, les séances et la disponibilité. `portfolio.py` calcule positions, valorisations et métriques. `lab.py` gère les transitions et conserve les données dans SQLite (WAL). Une transaction durable précède chaque phase suivante. La clé primaire expérience/séance/phase empêche un doublon en cas de relance. Les écritures et appels d'inférence sont séquentiels. Une commande de pause peut attendre l'inférence en cours. Un arrêt brutal après une inférence et avant son commit peut entraîner un nouvel appel. Le journal persiste par défaut dans `~/.marketgpt/lab.sqlite3`. Utiliser un chemin absolu dans `MARKETGPT_LAB_DB` pour changer cette destination. Déploiement prévu sur un hôte local de confiance.
+Le service d'évaluation contient trois unités. `tape.py` contrôle les dates, les séances et la disponibilité. `portfolio.py` calcule positions, valorisations et métriques. `lab.py` gère les transitions et conserve les données dans SQLite (WAL). Une transaction durable précède chaque phase suivante. La clé primaire expérience/séance/phase empêche un doublon en cas de relance. Les schémas SQLite sont versionnés (`PRAGMA user_version`) et migrés au démarrage, avec une copie `*.v<N>.bak` de la base existante. L'inférence s'exécute hors transaction : une pause est enregistrée immédiatement et la décision en cours est alors abandonnée. Un seul worker tient chaque run (verrou de fichier) ; si l'API redémarre pendant un replay, l'interface signale le run orphelin et « Reprendre » le relance. Un arrêt brutal après une inférence et avant son commit peut entraîner un nouvel appel. Le journal persiste par défaut dans `~/.marketgpt/lab.sqlite3`. Utiliser un chemin absolu dans `MARKETGPT_LAB_DB` pour changer cette destination. Déploiement prévu sur un hôte local de confiance.
 
 ## Données réelles
 
@@ -38,9 +38,9 @@ Renseigner les variables dans l'environnement des processus API et scheduler. Un
 uv run python -c "import json; from marketgpt_eval.tape import Tape; print(json.dumps(Tape.model_json_schema(), indent=2))"
 ```
 
-- Fournir `symbol=SPY`, `kind=archive`, une source identifiée, une version et `methodology=raw-price-return-no-splits`. Les barres contiennent session, open, close et available_at avec fuseau. L'archive exige des séances XNYS consécutives, y compris les séances écourtées. Vérifier la concordance du calendrier avec les ouvertures de SPY.
-- Fournir les premières versions observées des cours bruts. Vérifier l'absence de split dans la fenêtre. La méthodologie exclut les dividendes pour les deux portefeuilles. Des cours ajustés aujourd'hui, ou de simples dates sans preuve d'archivage, ne permettent pas cette expérience. Une déclaration de source dans le JSON reste une attestation du fournisseur.
-- Pour chaque article, fournir les timestamps de publication et de première disponibilité de **cette version** du titre, du résumé et du sentiment. La fonction `archive_article` accepte les objets normalisés de la branche news de Macéo. Sa récupération et sa collecte restent dans son module. Le laboratoire retient jusqu'à dix articles disponibles sur sept jours. Le fil simulé du chat reste exclu des expériences réelles.
+- Fournir `symbol=SPY`, `kind=archive`, une source identifiée, une version et `methodology=price-return-cash-dividends` (ou `raw-price-return-no-splits` pour une archive sans dividendes). Les barres contiennent session, open, close, available_at avec fuseau et, le jour de détachement, `dividend` en USD par part. L'archive exige des séances XNYS consécutives, y compris les séances écourtées. Vérifier la concordance du calendrier avec les ouvertures de SPY.
+- Fournir les premières versions observées des cours bruts. Vérifier l'absence de split dans la fenêtre. Avec `price-return-cash-dividends`, chaque portefeuille reçoit en espèces le dividende des parts détenues avant l'ouverture du jour de détachement ; il n'est pas réinvesti. Une archive `raw-price-return-no-splits` qui contient des dividendes est refusée. Des cours ajustés aujourd'hui, ou de simples dates sans preuve d'archivage, ne permettent pas cette expérience. Une déclaration de source dans le JSON reste une attestation du fournisseur.
+- Pour chaque article, fournir les timestamps de publication et de première disponibilité de **cette version** du titre, du résumé et du sentiment. La collecte et la fusion des articles restent dans `marketgpt_news` (voir le [guide des données](donnees.md)). Le laboratoire retient jusqu'à dix articles disponibles sur sept jours. Le fil simulé du chat reste exclu des expériences réelles.
 - Les prévisions sont désactivées par défaut. Après audit de l'artefact, du découpage, des features et du prétraitement, ajouter son SHA-256 à `MARKETGPT_APPROVED_MODELS` (séparateur espace). Documenter le fichier audité. Les champs du type Forecast couvrent la version, la fin de tout ajustement/sélection, le dernier timestamp des features et la disponibilité du résultat. La frontière d'ajustement doit précéder la première séance évaluée. La seule cible prise en charge est le prix de clôture SPY en USD à la prochaine séance. Les points de prévision sont affichés séparément. Aucune trajectoire ni bande d'incertitude extrapolée.
 - Une archive historique est figée dans la base à la création. Les publications reçues plus tard sont exclues par timestamp. Une signature de contenu identifie les snapshots. L'administrateur du fichier SQLite peut le modifier.
 
@@ -56,7 +56,7 @@ Avant un run final, figer le commit propre, le protocole, l'archive, les artefac
 
 ## Exécution et mesures
 
-L'instant de décision est la clôture XNYS + 15 min. Les 60 dernières observations disponibles au maximum, le portefeuille, les prévisions autorisées et les actualités éligibles entrent dans le prompt. L'ouverture suivante reste hors du contexte. Une décision BUY augmente la cible, SELL la réduit, HOLD conserve la quantité de parts. Une variation nocturne qui renverserait le sens de l'ordre conduit à conserver la position. La fraction cible est dans [0,1] et les parts sont fractionnaires.
+L'instant de décision est la clôture XNYS + 15 min. Les 60 dernières observations disponibles au maximum, le portefeuille, les prévisions autorisées et les actualités éligibles entrent dans le prompt. L'ouverture suivante reste hors du contexte. Une décision BUY doit augmenter l'exposition, SELL la réduire ; HOLD conserve la quantité de parts et sa cible est ignorée. Aucun ordre n'est passé quand l'écart à la cible est inférieur au rééquilibrage minimal (`min_trade`, 2 % du portefeuille par défaut). Une réponse du modèle invalide (JSON, schéma ou sens incohérent) n'est pas appliquée : la position est conservée, la séance est marquée comme repli (`fallback`) et la sortie brute est conservée. Une variation nocturne qui renverserait le sens de l'ordre conduit à conserver la position. La fraction cible est dans [0,1] et les parts sont fractionnaires.
 
 Le moteur calcule la quantité au prix d'ouverture avant de comptabiliser glissement et frais sur le notionnel exécuté. Les paramètres initiaux sont 5 points de base de commission et 2 points de base de glissement défavorable par transaction. Le coût moyen inclut les frais d'achat, les frais de vente réduisent le gain réalisé. La valorisation se fait à la clôture. Le portefeuille passif entre à la première ouverture avec les mêmes frais et le même capital, puis conserve ses parts. Les positions finales sont valorisées sans liquidation forcée.
 
@@ -90,9 +90,19 @@ Audit de groupe-llm/marketgpt à 078cfe2 et de Saad-Rafik-Etu-IMT/marketgpt-blin
 ```sh
 uv sync --all-packages --locked
 uv run ruff check .
+uv run ruff format --check .
 uv run pytest
 npm ci
+npm run lint -w apps/web
+npm run test -w apps/web
 npm run build -w apps/web
+```
+
+Après une modification des routes ou des schémas de l'API, régénérer les types du client et committer les deux fichiers (la CI vérifie leur concordance) :
+
+```sh
+uv run python -m marketgpt_api.openapi apps/web/openapi.json
+npm run gen:api -w apps/web
 ```
 
 Rejouer les six étapes de démonstration. Vérifier le fonctionnement du chat, les sources affichées, les timestamps et la concordance entre export et journal. Avant toute conclusion sur Qwen, comparer l'archive et le digest à des preuves externes et effectuer le smoke réel. La livraison inclut les interfaces et le scheduler local ; l'activation d'un collecteur, d'un serveur Ollama et d'une tâche permanente reste à effectuer sur l'hôte de l'équipe.

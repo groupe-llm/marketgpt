@@ -3,12 +3,8 @@ import { defineAsyncComponent, onBeforeUnmount, ref } from 'vue'
 import ChatView from './components/ChatView.vue'
 import Sidebar from './components/Sidebar.vue'
 
-const Intelligence = defineAsyncComponent(
-  () => import('./components/Intelligence.vue'),
-)
-const TradingLab = defineAsyncComponent(
-  () => import('./components/TradingLab.vue'),
-)
+const Intelligence = defineAsyncComponent(() => import('./components/Intelligence.vue'))
+const TradingLab = defineAsyncComponent(() => import('./components/TradingLab.vue'))
 const tabs = [
   { id: 'assistant', label: 'Market Assistant' },
   { id: 'intelligence', label: 'Market Intelligence' },
@@ -17,9 +13,7 @@ const tabs = [
 const page = ref('')
 const assistantOpened = ref(false)
 function navigate() {
-  page.value =
-    tabs.find((t) => t.id === location.hash.slice(1).split('?')[0])?.id ??
-    'assistant'
+  page.value = tabs.find((t) => t.id === location.hash.slice(1).split('?')[0])?.id ?? 'assistant'
   if (page.value === 'assistant') assistantOpened.value = true
 }
 navigate()
@@ -39,9 +33,7 @@ const sidebarOpen = ref(false)
       >{{ t.label }}</a
     >
   </nav>
-  <Intelligence v-if="page === 'intelligence'" /><TradingLab
-    v-if="page === 'lab'"
-  />
+  <Intelligence v-if="page === 'intelligence'" /><TradingLab v-if="page === 'lab'" />
   <div v-if="assistantOpened" v-show="page === 'assistant'" class="shell">
     <Sidebar :open="sidebarOpen" @close="sidebarOpen = false" />
     <div v-if="sidebarOpen" class="scrim" @click="sidebarOpen = false" />

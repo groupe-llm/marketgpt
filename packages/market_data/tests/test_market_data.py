@@ -1,6 +1,8 @@
 from datetime import date
 
-from marketgpt_market_data import compute_indicators, get_forward_return, get_market_data
+import pytest
+from marketgpt_market_data import compute_indicators, get_market_data
+from marketgpt_market_data.indicators import rsi
 
 
 def test_get_market_data_respects_as_of():
@@ -14,9 +16,13 @@ def test_weekend_as_of_uses_last_trading_day():
     assert md.history[-1].date == date(2025, 3, 14)
 
 
-def test_forward_return_is_finite():
-    r = get_forward_return("SPY", date(2025, 3, 14), 5)
-    assert -0.5 < r < 0.5
+def test_rsi_matches_wilder_reference():
+    """StockCharts' published Wilder example (their table rounds intermediate averages)."""
+    closes = [44.34, 44.09, 44.15, 43.61, 44.33, 44.83, 45.10, 45.42, 45.84, 46.08, 45.89, 46.03]
+    closes += [45.61, 46.28, 46.28]
+    assert rsi(closes) == pytest.approx(70.53, abs=0.1)
+    assert rsi([*closes, 46.00]) == pytest.approx(66.32, abs=0.1)
+    assert rsi([*closes, 46.00, 46.03, 46.41, 46.22, 45.64]) == pytest.approx(57.97, abs=0.1)
 
 
 def test_rsi_all_up_is_100():

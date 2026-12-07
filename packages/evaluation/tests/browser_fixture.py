@@ -18,7 +18,9 @@ if __name__ == "__main__":
         patches.setattr(
             experiments,
             "launch",
-            lambda key: Thread(target=experiments.work, args=(key,), daemon=True).start(),
+            lambda key, accept_drift=False: Thread(
+                target=experiments.work, args=(key, accept_drift), daemon=True
+            ).start(),
         )
         app.mount("/", StaticFiles(directory=Path("apps/web/dist"), html=True))
         uvicorn.run(app, host="127.0.0.1", port=int(sys.argv[1]), log_level="warning")

@@ -911,14 +911,19 @@ version = "0.1.0"
 source = { editable = "packages/news" }
 dependencies = [
     { name = "marketgpt-contracts" },
+]
+
+[package.optional-dependencies]
+sentiment = [
     { name = "transformers" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "marketgpt-contracts", editable = "packages/contracts" },
-    { name = "transformers", specifier = ">=4.55.4,<6" },
+    { name = "transformers", marker = "extra == 'sentiment'", specifier = ">=4.55.4,<6" },
 ]
+provides-extras = ["sentiment"]
 
 [[package]]
 name = "markupsafe"

@@ -1,7 +1,6 @@
 """Indicateurs techniques calculés à partir d'une liste de clôtures (la plus récente en dernier).
 
-Implémentation de base en pur Python.
-TODO @Thomas : vérifier / remplacer (pandas, RSI de Wilder...).
+Implémentation en pur Python. Le RSI suit le lissage de Wilder (J. W. Wilder, 1978).
 """
 
 from __future__ import annotations
@@ -28,9 +27,16 @@ def volatility(closes: list[float], n: int = 20) -> float:
 
 
 def rsi(closes: list[float], n: int = 14) -> float:
-    deltas = [closes[i] - closes[i - 1] for i in range(len(closes) - n, len(closes))]
-    gain = sum(d for d in deltas if d > 0) / n
-    loss = sum(-d for d in deltas if d < 0) / n
+    """RSI de Wilder : moyenne simple des n premières variations, puis lissage
+    exponentiel de facteur 1/n sur toutes les variations suivantes disponibles."""
+    deltas = [b - a for a, b in zip(closes, closes[1:], strict=False)]
+    if len(deltas) < n:
+        raise ValueError(f"Il faut au moins {n + 1} clôtures pour le RSI")
+    gain = sum(d for d in deltas[:n] if d > 0) / n
+    loss = sum(-d for d in deltas[:n] if d < 0) / n
+    for d in deltas[n:]:
+        gain = (gain * (n - 1) + max(d, 0)) / n
+        loss = (loss * (n - 1) + max(-d, 0)) / n
     if loss == 0:
         return 100.0
     return 100 - 100 / (1 + gain / loss)

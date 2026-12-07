@@ -3,10 +3,11 @@ name = "marketgpt-news"
 version = "0.1.0"
 description = "Tâche 2 (Macéo) : collecte, dédoublonnage, filtrage et résumé des actualités"
 requires-python = ">=3.11"
-dependencies = [
-    "marketgpt-contracts",
-    "transformers>=4.55.4,<6",
-]
+dependencies = ["marketgpt-contracts"]
+
+[project.optional-dependencies]
+# FinBERT scoring (`collect build`). Also available via `uv run --with transformers --with torch`.
+sentiment = ["transformers>=4.55.4,<6"]
 
 [tool.uv.sources]
 marketgpt-contracts = { workspace = true }

@@ -9,9 +9,21 @@ from typing import Literal
 from marketgpt_contracts import Action
 from pydantic import BaseModel, ConfigDict, Field
 
+# Smallest rebalance, as a fraction of equity. Below it a decision keeps the current shares,
+# so mark-to-market drift does not generate a stream of tiny, fee-paying trades.
+MIN_TRADE = 0.02
+
 
 class Model(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False, frozen=True)
+
+
+class InvalidOutput(ValueError):
+    """A model answer that is not a valid allocation. Deterministic: retrying repeats it."""
+
+    def __init__(self, message: str, raw: str | None = None):
+        super().__init__(message)
+        self.raw = raw
 
 
 class Allocation(Model):
@@ -24,9 +36,7 @@ class Allocation(Model):
     confidence: float | None = Field(default=None, ge=0, le=1)
 
     def validate_exposure(self, exposure: float):
-        same = isclose(self.target, exposure, abs_tol=1e-6)
-        if self.action == Action.HOLD and not same:
-            raise ValueError("HOLD must preserve exposure at decision time")
+        """BUY raises and SELL lowers exposure. HOLD keeps the shares; its target is ignored."""
         if self.action == Action.BUY and self.target <= exposure:
             raise ValueError("BUY must increase target exposure")
         if self.action == Action.SELL and self.target >= exposure:
@@ -41,6 +51,7 @@ class Account(Model):
     fees: float = 0
     slippage: float = 0
     traded: float = 0
+    dividends: float = 0
 
     def equity(self, mark):
         return self.cash + self.shares * mark
@@ -54,11 +65,24 @@ class Account(Model):
             unrealized=self.shares * (price - self.basis),
         )
 
-    def fill(self, action, target, opening, fee_bps, slip_bps):
-        """Solve target weight after costs, subject to direction and available inventory."""
+    def credit(self, amount):
+        """Cash dividend received; `amount` is the total paid on the entitled shares."""
+        if not amount:
+            return self
+        return self.model_copy(
+            update={"cash": self.cash + amount, "dividends": self.dividends + amount}
+        )
+
+    def fill(self, action, target, opening, fee_bps, slip_bps, min_trade=0.0):
+        """Solve target weight after costs, subject to direction and available inventory.
+
+        No trade when the change is smaller than `min_trade` of equity (rebalance band).
+        """
         eq = self.equity(opening)
         delta = target * eq - self.shares * opening
         if action == Action.HOLD or (action == Action.BUY) != (delta > 0) or delta == 0:
+            return self, None
+        if abs(delta) < min_trade * eq:
             return self, None
         sign = 1 if delta > 0 else -1
         price = opening * (1 + sign * slip_bps / 10000)
@@ -83,6 +107,7 @@ class Account(Model):
             fees=self.fees + fee,
             slippage=self.slippage + abs(quantity * (price - opening)),
             traded=self.traded + abs(quantity * price),
+            dividends=self.dividends,
         )
         if not isclose(result.equity(opening), eq - abs(quantity) * impact, abs_tol=1e-8):
             raise ArithmeticError("Fill reconciliation failed")
@@ -121,4 +146,17 @@ def metrics(initial, rows):
         total_costs=last.get("account", {}).get("fees", 0)
         + last.get("account", {}).get("slippage", 0),
         slippage=last.get("account", {}).get("slippage", 0),
+        dividends=last.get("account", {}).get("dividends", 0),
     )
+
+
+def fallback(exposure: float) -> dict:
+    """Allocation substituted for an invalid model answer: keep the shares, flag the failure."""
+    return Allocation(
+        action=Action.HOLD,
+        target=min(1.0, max(0.0, exposure)),
+        direction="flat",
+        justification="Réponse du modèle invalide : position conservée.",
+        evidence=[],
+        risks=["Sortie du modèle invalide ; la décision n'a pas été appliquée."],
+    ).model_dump(mode="json")

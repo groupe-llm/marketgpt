@@ -11,7 +11,9 @@
 
 ```powershell
 uv run ruff check . --fix
+uv run ruff format .
 uv run pytest
+npm run format -w apps/web   # si le front a changé, puis npm run lint/test -w apps/web
 ```
 
 ## Ajouter une dépendance

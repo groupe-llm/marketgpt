@@ -8,17 +8,30 @@
     "dev:api": "uv run uvicorn marketgpt_api.main:app --reload --port 8000",
     "dev:app": "concurrently -k -n api,web -c blue,green \"npm:dev:api\" \"npm:dev\"",
     "build": "vue-tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "lint": "eslint . && prettier --check src",
+    "format": "prettier --write src && eslint . --fix",
+    "test": "vitest run",
+    "gen:api": "openapi-typescript openapi.json --default-non-nullable false -o src/generated/api.ts"
   },
   "dependencies": {
     "echarts": "^6.1.0",
     "vue": "^3.5.13"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@vitejs/plugin-vue": "^5.2.1",
     "concurrently": "^9.1.2",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.1.9",
+    "eslint-plugin-vue": "^9.33.0",
+    "openapi-typescript": "^7.13.0",
+    "prettier": "^3.10.2",
     "typescript": "~5.7.2",
+    "typescript-eslint": "^8.74.0",
     "vite": "^6.0.7",
+    "vitest": "^3.2.7",
+    "vue-eslint-parser": "^9.4.3",
     "vue-tsc": "^2.2.0"
   }
 }

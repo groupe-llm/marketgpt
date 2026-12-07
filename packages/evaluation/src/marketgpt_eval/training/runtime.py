@@ -2,13 +2,12 @@
 
 import hashlib
 import json
-import os
 from contextlib import nullcontext
 from functools import lru_cache
 from pathlib import Path
 from threading import RLock
 
-from marketgpt_eval.portfolio import Allocation
+from marketgpt_eval.portfolio import Allocation, InvalidOutput
 from marketgpt_eval.profiles import setting
 
 from .data import digest, inputs, read
@@ -125,7 +124,10 @@ def model_context(snapshot, *, forward=False):
     manifest = read(configuration().dataset / "manifest.json")
     receipts = manifest["receipts"]
     if forward:
-        path = Path(os.environ["MARKETGPT_ARCHIVE"]).with_name("forward-news-receipts.json")
+        archive = setting("archive", "MARKETGPT_ARCHIVE")
+        if not archive:
+            raise ValueError("MARKETGPT_ARCHIVE absent : archive horodatée requise")
+        path = Path(archive).with_name("forward-news-receipts.json")
         receipts = read(path) if path.is_file() else {}
     return inputs(snapshot, receipts)
 
@@ -135,12 +137,16 @@ def lab_allocation(snapshot, engine):
     if engine != identity(variant):
         raise ValueError("Frozen model changed")
     context = snapshot["model_input"]
-    allocation = Allocation.model_validate_json(infer(context, variant))
-    if not allocation.evidence or not set(allocation.evidence) <= context["signals"].keys():
-        raise ValueError("Decision cites absent evidence")
-    if not any(r.strip() for r in allocation.risks):
-        raise ValueError("Decision lacks a risk assessment")
-    allocation.validate_exposure(context["exposure"])
+    raw = infer(context, variant)
+    try:
+        allocation = Allocation.model_validate_json(raw)
+        if not allocation.evidence or not set(allocation.evidence) <= context["signals"].keys():
+            raise ValueError("Decision cites absent evidence")
+        if not any(r.strip() for r in allocation.risks):
+            raise ValueError("Decision lacks a risk assessment")
+        allocation.validate_exposure(context["exposure"])
+    except ValueError as exc:
+        raise InvalidOutput(str(exc), raw) from exc
     return allocation
 
 

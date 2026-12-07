@@ -15,7 +15,7 @@ Puis lancez dans l'ordre :
 ```sh
 uv run python -m marketgpt_market_data.collect                                  # cours SPY, ~30 s
 uv run python -m marketgpt_news.collect fetch                                   # articles, ~1 min
-uv run --with transformers --with torch python -m marketgpt_news.collect build  # sentiment, ~5 min sur CPU
+uv run --with transformers --with torch python -m marketgpt_news.collect build  # sentiment, ~5 min sur CPU (extra `sentiment` de marketgpt-news)
 uv run python -m marketgpt_news.collect merge                                   # news ajoutées à l'archive
 ```
 
@@ -35,7 +35,9 @@ La dernière commande affiche le SHA-256 de l'archive. Notez-le : il identifie l
 
 ## Cours SPY
 
-**Source.** Yahoo Finance via [yfinance](https://github.com/ranaroussi/yfinance), avec `auto_adjust=False`. Les cours d'ouverture et de clôture sont bruts : ni dividendes réinvestis ni ajustement. SPY n'a jamais été divisé.
+**Source.** Yahoo Finance via [yfinance](https://github.com/ranaroussi/yfinance), avec `auto_adjust=False` et `actions=True`. Les cours d'ouverture et de clôture sont bruts, sans ajustement. Les dividendes en espèces sont relevés à leur date de détachement : l'archive (`methodology=price-return-cash-dividends`) les porte dans le champ `dividend` de la barre, et le Trading Lab les crédite aux portefeuilles sans les réinvestir. SPY n'a jamais été divisé ; un split signalé fait refuser l'archive.
+
+**Archives antérieures.** Une archive construite avant cette version ne contient pas de dividendes : le plan d'une cohorte le signale. Reconstruire l'archive avec les quatre commandes ci-dessus avant une nouvelle expérience. Les cohortes déjà exécutées gardent leur archive figée.
 
 **Horodatage.** Une clôture est considérée disponible 10 minutes après la fermeture de la bourse de New York, soit 16h10, ou 13h10 lors des séances écourtées. Le calendrier officiel XNYS fournit ces heures. Le délai reste inférieur aux 15 minutes après lesquelles le laboratoire prend ses décisions.
 

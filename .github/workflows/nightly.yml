@@ -1,0 +1,34 @@
+name: Nightly browser journey
+
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  trading-lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: uv sync --all-packages --locked
+      - run: npm ci
+      - run: npm run build -w apps/web
+      - name: Install Playwright Chromium
+        run: uv run --with playwright python -m playwright install --with-deps chromium
+      - name: Creation, export, offline import and mobile replay
+        run: uv run --with playwright python scripts/tests/trading_lab_browser.py --screenshots shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trading-lab-screenshots
+          path: shots
+          if-no-files-found: ignore

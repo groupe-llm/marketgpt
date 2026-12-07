@@ -1,3 +1,5 @@
+import { errorMessage } from './errors'
+
 export interface Config {
   kind: 'archive'
   variant?: 'original' | 'specialized' | null
@@ -7,6 +9,7 @@ export interface Config {
   initial: number
   fee_bps: number
   slip_bps: number
+  min_trade?: number
 }
 export interface Snapshot {
   instrument: string
@@ -74,8 +77,14 @@ interface Entry {
 }
 export interface Run extends RunInfo {
   failures?: { recorded: string; message: string }[]
+  fallbacks?: number
+  worker_alive?: boolean
   error?: string
-  manifest: { engine: { model?: string; variant?: string; base?: string }; source: string; provenance: string }
+  manifest: {
+    engine: { model?: string; variant?: string; base?: string }
+    source: string
+    provenance: string
+  }
   total: number
   metrics: {
     initial: number
@@ -89,19 +98,15 @@ export interface Run extends RunInfo {
     drawdowns: number[]
     fees: number
     slippage: number
+    dividends?: number
     accuracy: number | null
   }
   journal: Record<string, Entry>
 }
-export const usd = (n: number) =>
-  n.toLocaleString('fr-FR', { style: 'currency', currency: 'USD' })
+export const usd = (n: number) => n.toLocaleString('fr-FR', { style: 'currency', currency: 'USD' })
 export const pct = (n: number) =>
   n.toLocaleString('fr-FR', { style: 'percent', maximumFractionDigits: 2 })
-export async function research<T>(
-  path: string,
-  method = 'GET',
-  body?: unknown,
-): Promise<T> {
+export async function research<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const response = await fetch('/api/research/' + path, {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -109,11 +114,7 @@ export async function research<T>(
   })
   if (!response.ok) {
     const error = await response.json().catch(() => ({}))
-    throw Error(
-      typeof error.detail === 'string'
-        ? error.detail
-        : 'Requête refusée (' + response.status + ')',
-    )
+    throw Error(errorMessage(error.detail) ?? 'Requête refusée (' + response.status + ')')
   }
   return response.json()
 }

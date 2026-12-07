@@ -341,9 +341,14 @@ Avant d'ouvrir une PR, depuis un environnement de développement standard :
 
 ```bash
 uv run ruff check .
+uv run ruff format --check .
 uv run pytest
-npm run build
+npm run lint -w apps/web
+npm run test -w apps/web
+npm run build -w apps/web
 ```
+
+Si vous modifiez une route ou un schéma de l’API, régénérez les types du client (`uv run python -m marketgpt_api.openapi apps/web/openapi.json` puis `npm run gen:api -w apps/web`) et committez les deux fichiers : la CI vérifie leur concordance. Le parcours navigateur complet du Trading Lab tourne chaque nuit (workflow `nightly.yml`).
 
 Sur un environnement GPU avec des dépendances supplémentaires, utilisez directement `.venv/bin/ruff` et `.venv/bin/pytest`.
 

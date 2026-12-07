@@ -1,12 +1,9 @@
-"""Usage : uv run python -m marketgpt_eval"""
+"""Usage : uv run python -m marketgpt_eval {plan|run|batch|resume|inspect|export|...}
 
-from datetime import date
+Alias of `python -m marketgpt_eval.experiments`, the frozen cohort runner.
+"""
 
-from marketgpt_llm import decide
-
-from .backtest import format_report, run_backtest, trading_dates
+from .experiments import cli
 
 if __name__ == "__main__":
-    horizon = 5
-    dates = trading_dates(date(2025, 6, 2), date(2025, 11, 28), every=horizon)
-    print(format_report(run_backtest(decide, dates, horizon_days=horizon)))
+    cli()

@@ -30,7 +30,16 @@ def update_prices(feed, frame, observed):
         elif opening.price != row.Open:
             raise ValueError(f"{day}: provider revised the observed opening")
         if observed >= close + collect.PUBLICATION_DELAY:
-            bars.append(Bar(session=day, open=row.Open, close=row.Close, available_at=observed))
+            dividend = float(row.get("Dividends", 0) or 0) if feed.dividends else 0
+            bars.append(
+                Bar(
+                    session=day,
+                    open=row.Open,
+                    close=row.Close,
+                    available_at=observed,
+                    dividend=dividend,
+                )
+            )
     return Tape.model_validate({**feed.model_dump(), "bars": bars, "opening": opening})
 
 

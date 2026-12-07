@@ -31,7 +31,9 @@ export MARKETGPT_TRAIN_CONFIG="$PWD/configs/training/standard.json"
 bash scripts/gpu.sh validate
 ```
 
-La validation reconstruit les exemples depuis l’archive et mesure la longueur après application du chat template. Le rapport est dans `data/training/pilot/quality.json`. L’équipe doit examiner `review-sample.json` avant de figer le protocole. Les labels sont les cibles d’une règle d’imitation. Elle s’appuie sur la tendance récente, le risque et les contradictions, avec trois expositions initiales pédagogiques.
+> **Protocole v3.** Le ZIP pilote livré précédemment a été construit avec la politique `trend-risk-imitation-v2`, sans dividendes. Avant tout entraînement, reconstruire l’archive puis le pilote (commandes du [guide des données](donnees.md) puis `training.data` et `training.validate`, voir [Fine-tuning](financial-sft.md#passage-au-protocole-v3)), et recalculer les empreintes. Les chiffres du tableau ci-dessous décrivent l’ancien pilote.
+
+La validation reconstruit les exemples depuis l’archive et mesure la longueur après application du chat template. Le rapport est dans `data/training/pilot/quality.json`. L’équipe doit examiner `review-sample.json` avant de figer le protocole. Les labels sont les cibles d’une règle d’imitation. Elle s’appuie sur la tendance récente, le risque et les contradictions, à partir d’expositions initiales variées, et répond HOLD dans la bande de rééquilibrage minimal.
 
 | Split | Première et dernière décision | Exemples | BUY / SELL / HOLD | Tokens par exemple |
 |---|---|---:|---|---|
@@ -39,7 +41,7 @@ La validation reconstruit les exemples depuis l’archive et mesure la longueur 
 | Validation | 10 jan. – 29 avr. 2025 | 75 | 34 / 37 / 4 | 304–344 |
 | Test réservé | 9 juin 2025 – 27 nov. 2026 | 371 | 181 / 159 / 31 | 294–346 |
 
-Les 1 232 séances XNYS du 3 janvier 2022 au 30 novembre 2026 proviennent de Yahoo. Les fenêtres d’entrée et la prochaine séance restent dans leur partition. Les observations proches restent fréquentes et HOLD est minoritaire. Les barres ont été téléchargées en décembre 2026. La disponibilité à clôture + 10 minutes est une hypothèse historique, avec risque de révision. Les dividendes sont exclus et le collecteur rejette un split signalé. Aucun article ni signal MLP/Transformer ne possède ici les justificatifs nécessaires. Pour une évaluation historique stricte, fournir un historique des versions réellement diffusées à chaque cutoff.
+Les 1 232 séances XNYS du 3 janvier 2022 au 30 novembre 2026 proviennent de Yahoo. Les fenêtres d’entrée et la prochaine séance restent dans leur partition. Les observations proches restent fréquentes et HOLD est minoritaire. Les barres ont été téléchargées en décembre 2026. La disponibilité à clôture + 10 minutes est une hypothèse historique, avec risque de révision. Les dividendes en espèces sont relevés à leur date de détachement et le collecteur rejette un split signalé. Aucun article ni signal MLP/Transformer ne possède ici les justificatifs nécessaires. Pour une évaluation historique stricte, fournir un historique des versions réellement diffusées à chaque cutoff.
 
 ## 3. Entraîner et évaluer
 

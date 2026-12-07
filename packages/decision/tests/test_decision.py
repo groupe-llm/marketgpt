@@ -21,3 +21,16 @@ def test_parse_rejects_bad_action():
 def test_parse_rejects_no_json():
     with pytest.raises(DecisionParseError):
         parse_decision("je pense qu'il faut acheter", Q)
+
+
+def test_schema_and_untrusted_news_rule():
+    from marketgpt_decision import DECISION_SCHEMA, SYSTEM_PROMPT
+
+    assert DECISION_SCHEMA["properties"]["action"]["enum"] == ["buy", "sell", "hold"]
+    assert set(DECISION_SCHEMA["required"]) == {
+        "action",
+        "confidence",
+        "justification",
+        "key_factors",
+    }
+    assert "non vérifiées" in SYSTEM_PROMPT
