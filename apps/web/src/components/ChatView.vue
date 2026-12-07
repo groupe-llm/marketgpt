@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import ModelComparison from "./ModelComparison.vue"
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { chat } from '../api'
+import { computed, nextTick, ref, watch } from 'vue'
+import { chatStream, type ChatStep } from '../api'
 import { activeConversation, ensureConversation, pushMessage, state, uid } from '../store'
 import DecisionCard from './DecisionCard.vue'
 
@@ -22,22 +22,23 @@ const SUGGESTIONS = [
   { label: 'Pour demain', q: 'SPY au 2025-11-20, quelle position pour demain ?' },
 ]
 
-// Étapes affichées pendant l'analyse (reflètent le vrai pipeline).
-const STEPS = ['Lecture du marché', 'Tri des actualités', 'Consultation du modèle']
-const step = ref(0)
-let timer: number | undefined
-watch(busy, (b) => {
-  window.clearInterval(timer)
-  step.value = 0
-  if (b) timer = window.setInterval(() => (step.value = Math.min(step.value + 1, STEPS.length - 1)), 900)
+// Étapes d'une décision, affichées quand l'API annonce qu'elles commencent. Avant la première
+// (le temps que le modèle lise la question) et pour une question hors sujet : points d'attente.
+const STEPS: { key: ChatStep; label: string }[] = [
+  { key: 'market', label: 'Lecture du marché' },
+  { key: 'news', label: 'Tri des actualités' },
+  { key: 'model', label: 'Consultation du modèle' },
+]
+const step = computed(() => {
+  const current = conv.value ? state.steps[conv.value.id] : undefined
+  return STEPS.findIndex((s) => s.key === current)
 })
-onBeforeUnmount(() => window.clearInterval(timer))
 
 async function scrollToEnd() {
   await nextTick()
   scroller.value?.scrollTo({ top: scroller.value.scrollHeight, behavior: 'smooth' })
 }
-watch(() => [messages.value.length, busy.value], scrollToEnd)
+watch(() => [messages.value.length, busy.value, step.value], scrollToEnd)
 watch(() => state.activeId, async () => {
   await nextTick()
   scroller.value?.scrollTo({ top: scroller.value.scrollHeight })
@@ -62,7 +63,7 @@ async function send(text?: string) {
   autosize()
   state.pending[id] = true
   try {
-    const reply = await chat(question)
+    const reply = await chatStream(question, (s) => (state.steps[id] = s))
     if (reply.kind === 'decision') {
       pushMessage(id, { id: uid(), role: 'assistant', decision: reply.decision, at: Date.now() })
     } else {
@@ -72,6 +73,7 @@ async function send(text?: string) {
     pushMessage(id, { id: uid(), role: 'error', text: (e as Error).message, at: Date.now() })
   } finally {
     delete state.pending[id]
+    delete state.steps[id]
   }
 }
 
@@ -132,10 +134,13 @@ const time = (at: number) => new Date(at).toLocaleTimeString('fr-FR', { hour: '2
         </li>
 
         <li v-if="busy" class="row assistant">
-          <div class="thinking" aria-live="polite">
-            <div v-for="(s, i) in STEPS" :key="s" class="step" :class="{ done: i < step, now: i === step }">
-              <span class="tick" />{{ s }}
+          <div v-if="step >= 0" class="thinking" aria-live="polite">
+            <div v-for="(s, i) in STEPS" :key="s.key" class="step" :class="{ done: i < step, now: i === step }">
+              <span class="tick" />{{ s.label }}
             </div>
+          </div>
+          <div v-else class="typing" role="status" aria-label="Réponse en cours">
+            <span /><span /><span />
           </div>
         </li>
       </ol>
@@ -278,6 +283,25 @@ time { font-size: 11px; color: var(--muted); padding: 0 4px; }
 .step.now .tick { border-color: var(--accent-line); border-top-color: transparent; animation: spin 0.8s linear infinite; }
 .step.done .tick { background: var(--accent-line); border-color: var(--accent-line); }
 @keyframes spin { to { transform: rotate(360deg); } }
+.typing {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 5px;
+  padding: 14px 16px;
+  border-radius: 16px 16px 16px 4px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+.typing span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: blink 1.2s ease-in-out infinite;
+}
+.typing span:nth-child(2) { animation-delay: 0.15s; }
+.typing span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
 
 /* Saisie */
 .composer { padding: 10px 24px 18px; }

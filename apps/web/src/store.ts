@@ -1,6 +1,6 @@
 // État global de l'interface : conversations (persistées dans le navigateur) et sélection.
 import { computed, reactive, watch } from 'vue'
-import type { Action, Decision } from './api'
+import type { Action, ChatStep, Decision } from './api'
 
 export type Message =
   | { id: string; role: 'user'; text: string; at: number }
@@ -31,6 +31,7 @@ export const state = reactive({
   conversations: load(),
   activeId: null as string | null,
   pending: {} as Record<string, boolean>,
+  steps: {} as Record<string, ChatStep>, // étape en cours, seulement pour une décision
 })
 
 watch(
