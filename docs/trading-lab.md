@@ -1,5 +1,8 @@
 # MarketGPT pour la soutenance
 
+Pour la soutenance du 11 décembre, suivre le [protocole comparatif à quatre stratégies et la démonstration hors ligne](trading-lab-defence.md).
+
+
 ## Démarrer
 
 Depuis la racine du dépôt, avec Python ≥ 3.11, uv et Node 22 :

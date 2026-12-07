@@ -9,6 +9,7 @@ from pathlib import Path
 from threading import RLock
 
 from marketgpt_eval.portfolio import Allocation
+from marketgpt_eval.profiles import setting
 
 from .data import digest, inputs, read
 from .train import Settings, load_base, prefix
@@ -22,7 +23,11 @@ def configuration():
         (p for p in (Path.cwd(), *Path.cwd().parents) if (p / "uv.lock").exists()), Path.cwd()
     )
     cfg = Settings.model_validate(
-        read(os.environ.get("MARKETGPT_TRAIN_CONFIG", root / "configs/training/standard.json"))
+        read(
+            setting(
+                "train_config", "MARKETGPT_TRAIN_CONFIG", root / "configs/training/standard.json"
+            )
+        )
     )
     return cfg.model_copy(update={"output": root / cfg.output, "dataset": root / cfg.dataset})
 
@@ -72,6 +77,10 @@ def runtime(config_json, adapter_sha):
 
 
 def infer(context, variant):
+    return infer_measured(context, variant)["raw"]
+
+
+def infer_measured(context, variant, max_tokens=None):
     import torch
 
     cfg = configuration()
@@ -81,19 +90,35 @@ def infer(context, variant):
         sha = identity("specialized")["adapter"] if (cfg.output / "summary.json").exists() else ""
         tokenizer, model = runtime(cfg.model_dump_json(), sha)
         ids = prefix(tokenizer, context)
-        if len(ids) + ident["max_new_tokens"] > cfg.max_length:
+        budget = ident["max_new_tokens"] if max_tokens is None else max_tokens
+        if not 1 <= budget <= ident["max_new_tokens"]:
+            raise ValueError("Invalid inference budget")
+        if len(ids) + budget > cfg.max_length:
             raise ValueError("Model input exceeds frozen inference budget")
         tokens = torch.tensor([ids], device=model.device)
+        if (
+            sha
+            and digest(tokenizer.chat_template)
+            != read(cfg.output / "summary.json")["template_sha256"]
+        ):
+            raise ValueError("Tokenizer template differs from training")
         with model.disable_adapter() if sha and variant == "original" else nullcontext():
             result = model.generate(
                 tokens,
                 attention_mask=torch.ones_like(tokens),
                 do_sample=False,
-                max_new_tokens=ident["max_new_tokens"],
-                max_time=ident["max_seconds"],
+                use_cache=True,
+                max_new_tokens=budget,
+                max_time=ident["max_seconds"] if max_tokens is None else None,
                 pad_token_id=tokenizer.eos_token_id,
             )
-        return tokenizer.decode(result[0, len(ids) :], skip_special_tokens=True).strip()
+        output = result[0, len(ids) :]
+        return dict(
+            raw=tokenizer.decode(output, skip_special_tokens=True).strip(),
+            tokens_in=len(ids),
+            tokens_out=len(output),
+            gpu_bytes=torch.cuda.memory_allocated() if torch.cuda.is_available() else None,
+        )
 
 
 def model_context(snapshot, *, forward=False):
@@ -142,7 +167,7 @@ def assess(raw, context):
     result.update(
         schema=True,
         grounded_ids=bool(a.evidence) and set(a.evidence) <= context["signals"].keys(),
-        risk_present=bool(a.risks),
+        risk_present=any(r.strip() for r in a.risks),
         direction=a.direction,
     )
     try:

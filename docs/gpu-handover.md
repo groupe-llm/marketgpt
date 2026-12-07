@@ -1,5 +1,8 @@
 # Lancer l’expérience sur le GPU académique
 
+Pour la soutenance du 11 décembre, suivre le [protocole comparatif à quatre stratégies et la démonstration hors ligne](trading-lab-defence.md).
+
+
 ## 1. Installer et vérifier le matériel
 
 Sur un serveur Linux à disque persistant, utiliser le commit de la PR ou son intégration dans main. Installer Git, uv et Node 22. L’exemple choisit les roues PyTorch CUDA 12.8. Vérifier la compatibilité avec le pilote du laboratoire, puis exécuter depuis la racine.

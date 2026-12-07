@@ -7,6 +7,7 @@ export MARKETGPT_ARCHIVE="${MARKETGPT_ARCHIVE:-$PWD/data/archive/spy-point-in-ti
 export MARKETGPT_TRAIN_CONFIG="${MARKETGPT_TRAIN_CONFIG:-$PWD/configs/training/standard.json}"
 export MARKETGPT_COMPARISON_DIR="${MARKETGPT_COMPARISON_DIR:-$PWD/data/training/final}"
 module=marketgpt_eval.training
+if [[ "${1:-}" == lab ]]; then shift; exec "$P" -m marketgpt_eval.experiments "$@"; fi
 case "${1:-}" in
   preflight) exec "$P" -m "$module.train" --preflight ;;
   validate) exec "$P" -m "$module.quality" ;;

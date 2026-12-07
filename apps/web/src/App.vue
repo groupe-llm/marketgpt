@@ -15,10 +15,12 @@ const tabs = [
   { id: 'lab', label: 'Trading Lab' },
 ]
 const page = ref('')
+const assistantOpened = ref(false)
 function navigate() {
   page.value =
     tabs.find((t) => t.id === location.hash.slice(1).split('?')[0])?.id ??
     'assistant'
+  if (page.value === 'assistant') assistantOpened.value = true
 }
 navigate()
 window.addEventListener('hashchange', navigate)
@@ -40,7 +42,7 @@ const sidebarOpen = ref(false)
   <Intelligence v-if="page === 'intelligence'" /><TradingLab
     v-if="page === 'lab'"
   />
-  <div v-show="page === 'assistant'" class="shell">
+  <div v-if="assistantOpened" v-show="page === 'assistant'" class="shell">
     <Sidebar :open="sidebarOpen" @close="sidebarOpen = false" />
     <div v-if="sidebarOpen" class="scrim" @click="sidebarOpen = false" />
     <main class="main">
