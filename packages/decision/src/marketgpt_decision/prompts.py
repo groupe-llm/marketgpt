@@ -13,6 +13,7 @@ OUTPUT_SCHEMA = {
     "key_factors": ["facteur 1", "facteur 2"],
 }
 
+
 SYSTEM_PROMPT = f"""Tu es un assistant d'aide à la décision sur les marchés financiers.
 On te donne l'état d'un indice et des actualités à une date précise. Tu dois dire s'il vaut
 mieux acheter, vendre ou conserver sur l'horizon demandé.
@@ -23,13 +24,25 @@ Règles :
 - Si les signaux sont contradictoires ou faibles, préfère "hold" avec une confiance basse.
 - Réponds UNIQUEMENT avec un objet JSON valide, sans texte autour, au format :
 {json.dumps(OUTPUT_SCHEMA, ensure_ascii=False, indent=2)}
+- Tous les champs textuels (`justification` et `key_factors`) doivent être écrits
+  exclusivement en français naturel. N’utilise aucun caractère ou mot d’une autre langue,
+  notamment chinoise, japonaise, coréenne ou arabe.
 """
 
+LABELS = {
+    "return_1d": "Rendement sur 1 jour (%)",
+    "return_5d": "Rendement sur 5 jours (%)",
+    "return_20d": "Rendement sur 20 jours (%)",
+    "sma_20": "Moyenne mobile sur 20 jours",
+    "sma_50": "Moyenne mobile sur 50 jours",
+    "volatility_20d": "Volatilité annualisée sur 20 jours (%)",
+    "rsi_14": "RSI sur 14 jours",
+}
 
 def format_market(market: MarketData) -> str:
     ind = market.indicators.model_dump()
     lines = [f"Clôture au {market.as_of} : {market.close:.2f}"]
-    lines += [f"{name}: {value:.4f}" for name, value in ind.items()]
+    lines += [f"{LABELS[name]} : {value:.4f}" for name, value in ind.items()]
     return "\n".join(lines)
 
 
