@@ -80,3 +80,49 @@ def test_unreachable_llm_is_a_503_with_its_reason(monkeypatch):
     for route in ("/api/chat", "/api/ask"):
         r = client.post(route, json={"question": "SPY au 2025-03-14 ?"})
         assert r.status_code == 503 and "injoignable" in r.json()["detail"]
+
+
+def _stream(question):
+    r = client.post("/api/chat/stream", json={"question": question})
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/x-ndjson")
+    return [json.loads(line) for line in r.text.splitlines()]
+
+
+def test_stream_announces_the_steps_then_the_decision():
+    events = _stream("SPY au 2025-03-14, j'achète ou je vends ?")
+    steps = [e["step"] for e in events if e["type"] == "step"]
+    assert steps == ["market", "news", "model"]
+    assert events[-1]["type"] == "reply" and events[-1]["reply"]["kind"] == "decision"
+
+
+def test_stream_has_no_step_for_off_topic_questions(monkeypatch):
+    import marketgpt_llm.pipeline as pipeline
+
+    monkeypatch.setattr(pipeline, "get_client", lambda: _Greeting())
+    events = _stream("Hello")
+    assert len(events) == 1 and events[0]["reply"]["kind"] == "message"
+
+
+def test_stream_ends_with_the_error_and_its_reason(monkeypatch, tmp_path):
+    import marketgpt_llm.pipeline as pipeline
+
+    monkeypatch.setattr(pipeline, "get_client", lambda: _Down())
+    last = _stream("SPY au 2025-03-14 ?")[-1]
+    assert last == {"type": "error", "status": 503, "detail": last["detail"]}
+    assert "injoignable" in last["detail"]
+
+    monkeypatch.setenv("MARKETGPT_SPY_CSV", str(tmp_path / "absent.csv"))
+    events = _stream("SPY au 2025-03-14 ?")
+    assert [e["type"] for e in events] == ["step", "error"]  # échec pendant la lecture du marché
+    assert "marketgpt_market_data.collect" in events[-1]["detail"]
+
+
+def test_unexpected_errors_are_reported_without_details(monkeypatch):
+    import marketgpt_llm.pipeline as pipeline
+
+    def broken():
+        raise RuntimeError("secret interne")
+
+    monkeypatch.setattr(pipeline, "get_client", broken)
+    last = _stream("SPY au 2025-03-14 ?")[-1]
+    assert last["status"] == 500 and "secret" not in last["detail"]

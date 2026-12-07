@@ -31,7 +31,18 @@ Trois intentions possibles :
 
 Un message a deux parties. La première est une phrase écrite par le modèle, dans le même appel que l'intention, qui réagit au message (« Je ne couvre pas encore Tesla. », « Avec plaisir ! »). La seconde est un texte fixe du code qui rappelle le périmètre et donne un exemple de question. La phrase du modèle est ramenée sur une ligne et limitée à 150 caractères. Si elle manque ou dépasse, elle est remplacée par « Bonjour ! » (hors sujet) ou rien (hors périmètre).
 
-`reply()` renvoie un `ChatReply` (contrat partagé) : soit `{"kind": "decision", "decision": {...}}`, soit `{"kind": "message", "text": "..."}`. L'API l'expose sur `POST /api/chat`, utilisé par le chat web. `answer()` et `POST /api/ask` décident toujours, pour l'évaluation et les scripts.
+`reply()` renvoie un `ChatReply` (contrat partagé) : soit `{"kind": "decision", "decision": {...}}`, soit `{"kind": "message", "text": "..."}`. L'API l'expose sur `POST /api/chat`. `answer()` et `POST /api/ask` décident toujours, pour l'évaluation et les scripts.
+
+`reply_events()` fait la même chose en annonçant chaque étape d'une décision au moment où elle commence : `market` (cours et indicateurs), `news` (actualités), `model` (appel au LLM), puis la réponse. Une question hors sujet ne produit que la réponse. Le chat web l'utilise via `POST /api/chat/stream`, qui renvoie une ligne JSON par événement :
+
+```
+{"type": "step", "step": "market"}
+{"type": "step", "step": "news"}
+{"type": "step", "step": "model"}
+{"type": "reply", "reply": {"kind": "decision", "decision": {...}}}
+```
+
+Le code HTTP part avant la fin du traitement : une erreur arrive donc en dernière ligne, `{"type": "error", "status": 503, "detail": "..."}`, avec le message que renverrait `/api/chat`.
 
 Réglages fixes du client (`clients.py`) : température 0, raisonnement de Qwen3 désactivé, contexte explicite (Ollama tronque sans prévenir au-delà de 4 096 tokens sinon), sortie JSON imposée.
 
