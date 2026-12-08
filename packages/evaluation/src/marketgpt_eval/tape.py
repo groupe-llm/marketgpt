@@ -196,10 +196,13 @@ def tape():
     resolved = Path(path).resolve()
     stat = resolved.stat()
     feed = _load(str(resolved), stat.st_mtime_ns, stat.st_size)
+    # Guardian timestamps must be either attested by the local build (observed) or an
+    # explicit, labelled assumption of availability at publication (assumed).
     if (
         feed.news
         and " | News : The Guardian" in feed.source
         and "+observed-news-" not in feed.version
+        and "+assumed-news-" not in feed.version
     ):
         raise ValueError("Legacy Guardian timestamps are publisher estimates; rebuild the archive")
     return feed

@@ -26,7 +26,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -303,10 +303,15 @@ def merge(
     news_path: Path = NEWS_PATH,
     archive_path: Path = ARCHIVE_PATH,
     receipts_path: Path = RECEIPTS_PATH,
+    assume_published: timedelta | None = None,
 ) -> None:
     """Ajoute les articles à l'archive Tape et écrit le fichier de reçus de training.data.
 
-    La construction locale atteste la disponibilité de cette version du texte et du score.
+    Par défaut, la construction locale atteste la disponibilité de cette version du texte et
+    du score : une reconstruction récente exclut donc les articles des décisions anciennes.
+    Avec assume_published, chaque article est supposé disponible à sa date normalisée
+    (dernière version, fin de journée pour un direct) plus ce délai. Cette hypothèse n'est
+    pas attestée ; elle est inscrite dans la source et la version de l'archive.
     """
     from marketgpt_eval.tape import Article, Tape, digest  # validation au format du laboratoire
 
@@ -323,15 +328,28 @@ def merge(
     observed = datetime.fromisoformat(news["built_at"])
     if observed.utcoffset() is None:
         raise ValueError("Horodatage de construction sans fuseau")
-    articles = [
-        a.model_copy(update={"available_at": max(a.available_at, observed)}) for a in articles
-    ]
+    if assume_published is None:
+        label = f"observed-news-{news['built_at'][:10]}"
+        note = ""
+        articles = [
+            a.model_copy(update={"available_at": max(a.available_at, observed)}) for a in articles
+        ]
+    else:
+        if assume_published < timedelta(0):
+            raise ValueError("Le délai de disponibilité ne peut pas être négatif")
+        minutes = int(assume_published.total_seconds() // 60)
+        label = f"assumed-news-{news['built_at'][:10]}-pub{minutes}m"
+        note = f", disponibilité supposée publication + {minutes} min (non attestée)"
+        articles = [
+            a.model_copy(update={"available_at": a.available_at + assume_published})
+            for a in articles
+        ]
     tape["news"] = [a.model_dump(mode="json") for a in articles]
     model = news["sentiment"]
     scorer = f"{model['model']}@{model['revision'][:12]}" if model else "absent"
     prices = tape["source"].split(" | News :")[0]
-    tape["source"] = f"{prices} | News : {news['source']}, sentiment {scorer}"
-    tape["version"] = tape["version"].split("+")[0] + f"+observed-news-{news['built_at'][:10]}"
+    tape["source"] = f"{prices} | News : {news['source']}, sentiment {scorer}{note}"
+    tape["version"] = tape["version"].split("+")[0] + f"+{label}"
     Tape.model_validate(tape)
     receipts = {digest(a.model_dump(mode="json")): a.available_at.isoformat() for a in articles}
     for path, value in ((archive_path, tape), (receipts_path, receipts)):
@@ -353,14 +371,22 @@ def main(argv=None):
     f.add_argument("--refresh", action="store_true", help="retélécharger les années en cache")
     b = sub.add_parser("build", help="filtrer les articles et calculer le sentiment")
     b.add_argument("--no-sentiment", action="store_true")
-    sub.add_parser("merge", help="ajouter les news à l'archive SPY et écrire les reçus")
+    m = sub.add_parser("merge", help="ajouter les news à l'archive SPY et écrire les reçus")
+    m.add_argument(
+        "--assume-published",
+        type=int,
+        metavar="MINUTES",
+        help="supposer chaque article disponible à sa publication + MINUTES "
+        "(hypothèse non attestée, inscrite dans l'archive)",
+    )
     args = p.parse_args(argv)
     if args.command == "fetch":
         fetch(args.start, args.end, refresh=args.refresh)
     elif args.command == "build":
         build(sentiment=not args.no_sentiment)
     else:
-        merge()
+        delay = None if args.assume_published is None else timedelta(minutes=args.assume_published)
+        merge(assume_published=delay)
 
 
 if __name__ == "__main__":

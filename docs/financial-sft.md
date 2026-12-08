@@ -60,6 +60,23 @@ Le manifeste enregistre hashes, protocole, source et distributions (actions, ré
 
 La politique `trend-risk-imitation-v3` et le prompt d'allocation ont changé (HOLD, rééquilibrage minimal, expositions de départ). Un jeu de données ou un adaptateur construit avant ce changement ne correspond plus au prompt servi en évaluation : reconstruire l'archive (pour les dividendes), régénérer le pilote avec les commandes ci-dessus, le valider, puis relancer le smoke et l'entraînement complet. Les cohortes et replays déjà commencés avec l'ancien protocole ne peuvent pas être repris ; leurs résultats terminés restent lisibles et exportables.
 
+### Variante avec actualités (hypothèse de disponibilité)
+
+Avec les reçus attestés, une collecte récente exclut tous les articles des décisions passées : le pilote standard ne contient alors aucune actualité (`news_rows` nul). La variante `configs/training/news.json` les réintroduit sous une hypothèse explicite : chaque article est supposé disponible à sa date normalisée (dernière version, fin de journée pour un direct) plus 15 minutes, et son score FinBERT, issu d'un modèle figé, aurait été le même à l'époque. Cette disponibilité n'est pas attestée. L'archive le porte dans sa version (`+assumed-news-…-pub15m`) et dans sa source, ce qui la distingue de toute archive attestée. Le profil ne diffère du profil standard que par ses chemins ; ses résultats se comparent donc au standard sur les mêmes séances.
+
+```bash
+P=.venv/bin/python
+export MARKETGPT_ARCHIVE="$PWD/data/archive/spy-point-in-time.json"
+export MARKETGPT_TRAIN_CONFIG="$PWD/configs/training/news.json"
+$P -m marketgpt_market_data.collect --archive-end 2026-11-30      # prix et dividendes
+$P -m marketgpt_news.collect merge --assume-published 15          # data/news/spy-news.json requis
+$P -m marketgpt_eval.training.data --protocol configs/training/protocol.json --output data/training/pilot-news --receipts "$PWD/data/archive/first-seen.json"
+$P -m marketgpt_eval.training.validate data/training/pilot-news
+bash scripts/gpu.sh validate && bash scripts/gpu.sh smoke && bash scripts/gpu.sh train
+```
+
+Les articles entrent dans le contexte (titre, résumé, score), dix au plus par décision. L'enseignant n'en lit que le score : il plafonne la cible à 50 % quand le sentiment moyen contredit la variation. Le modèle apprend donc à lire un score, pas à comprendre le texte. Sur la période d'entraînement, les poids préentraînés peuvent avoir vu ces articles.
+
 ## Entraînement et récupération
 
 ```bash

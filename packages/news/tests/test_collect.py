@@ -1,5 +1,5 @@
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 from marketgpt_news import collect, get_news
@@ -95,9 +95,8 @@ def test_get_news_reads_collected_file_without_future(news_file, monkeypatch):
     assert titles == ["Wall Street slides on tariff fears", "Fed holds rates steady"]
 
 
-def test_merge_feeds_training_receipts(news_file, tmp_path):
-    tape = pytest.importorskip("marketgpt_eval.tape")
-    data = pytest.importorskip("marketgpt_eval.training.data")
+def price_archive(tmp_path, tape):
+    """Archive Tape de prix seuls, du 2 au 13 juin 2025."""
     bars = [
         dict(
             session=str(s),
@@ -120,6 +119,13 @@ def test_merge_feeds_training_receipts(news_file, tmp_path):
             )
         )
     )
+    return archive
+
+
+def test_merge_feeds_training_receipts(news_file, tmp_path):
+    tape = pytest.importorskip("marketgpt_eval.tape")
+    data = pytest.importorskip("marketgpt_eval.training.data")
+    archive = price_archive(tmp_path, tape)
     receipts = tmp_path / "first-seen.json"
     collect.merge(news_file, archive, receipts)
     feed = tape.Tape.model_validate_json(archive.read_text(encoding="utf-8"))
@@ -132,3 +138,27 @@ def test_merge_feeds_training_receipts(news_file, tmp_path):
     assert snapshot["news"] == []
     built = json.loads(news_file.read_text())["built_at"]
     assert all(a.available_at >= datetime.fromisoformat(built) for a in feed.news)
+    assert "observed-news" in feed.version
+
+
+def test_merge_can_assume_availability_at_publication(news_file, tmp_path):
+    tape = pytest.importorskip("marketgpt_eval.tape")
+    data = pytest.importorskip("marketgpt_eval.training.data")
+    archive = price_archive(tmp_path, tape)
+    receipts = tmp_path / "first-seen.json"
+    collect.merge(news_file, archive, receipts, assume_published=timedelta(minutes=15))
+    feed = tape.Tape.model_validate_json(archive.read_text(encoding="utf-8"))
+    assert (
+        feed.version
+        == f"v1+assumed-news-{json.loads(news_file.read_text())['built_at'][:10]}-pub15m"
+    )
+    assert "non attestée" in feed.source
+    assert all(a.available_at == a.published_at + timedelta(minutes=15) for a in feed.news)
+    snapshot = feed.snapshot(date(2025, 6, 12))
+    snapshot.update(exposure=0.5, portfolio={"cash": 5000}, equity=10000)
+    context = data.inputs(snapshot, json.loads(receipts.read_text(encoding="utf-8")))
+    news = [v["headline"] for k, v in context["signals"].items() if k.startswith("news_")]
+    # The 2025-06-13 story is published after the 2025-06-12 decision cutoff.
+    assert news == ["Wall Street slides on tariff fears", "Fed holds rates steady"]
+    with pytest.raises(ValueError):
+        collect.merge(news_file, archive, receipts, assume_published=timedelta(minutes=-1))
