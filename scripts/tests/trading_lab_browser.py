@@ -85,7 +85,7 @@ def test(root, shots):
                 overview.get_by_role("button", name="PNG", exact=True).click()
             png_path = root / "chart.png"
             image.value.save_as(png_path)
-            assert png_path.read_bytes().startswith(b"\\x89PNG")
+            assert png_path.read_bytes().startswith(bytes.fromhex("89504e470d0a1a0a"))
             click("Mode présentation")
             expect(overview.get_by_role("button", name="PNG", exact=True)).to_have_count(0)
             click("Mode recherche")
