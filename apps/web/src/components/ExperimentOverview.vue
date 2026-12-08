@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref } from 'vue'
 import { colors, money, names, number, percent, strategies, type Report } from '../experiment'
+import { metricBarsOption } from '../plots'
 
 const Chart = defineAsyncComponent(() => import('./ResearchChart.vue'))
+const Plot = defineAsyncComponent(() => import('./Plot.vue'))
 const props = defineProps<{ run: Report }>()
+const bars = computed(() => metricBarsOption(props.run.metrics))
 
 const measures = {
   equity: 'Valeur du portefeuille',
@@ -91,6 +94,11 @@ function fmt(v: number | null | undefined, unit: string) {
   </section>
   <section class="box">
     <h2>Performances comparées</h2>
+    <Plot :option="bars" label="Performances comparées des quatre stratégies" />
+    <p>
+      Comparez les stratégies au sein de chaque groupe : le ratio de Sharpe est sans unité, les
+      trois autres mesures sont en pourcentage. Une mesure indisponible n’a pas de barre.
+    </p>
     <div class="scroll">
       <table>
         <thead>

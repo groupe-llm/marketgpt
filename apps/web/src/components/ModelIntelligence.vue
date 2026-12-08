@@ -1,10 +1,18 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { names, number, percent, pretty, variants, type Report } from '../experiment'
+import { confusionCounts, confusionOption, rollingOption } from '../plots'
 
+const Plot = defineAsyncComponent(() => import('./Plot.vue'))
 const props = defineProps<{ run: Report }>()
 const example = ref(0)
 const fixed = computed(() => props.run.days[example.value])
+const matrices = computed(() => {
+  const counts = variants.map((v) => confusionCounts(props.run.days, v))
+  const max = Math.max(1, ...counts.flat(2))
+  return variants.map((v, i) => ({ name: names[v], option: confusionOption(counts[i], max) }))
+})
+const rolling = computed(() => rollingOption(props.run.days))
 
 const checks = [
   ['adherence', 'Consignes respectées'],
@@ -57,6 +65,38 @@ function difference(key: string) {
       décision est comptée dans « Décisions remplacées ».</small
     >
   </section>
+  <section class="box">
+    <div class="eyebrow">DIRECTION · ENTRÉES IDENTIQUES</div>
+    <h2>Matrices de confusion</h2>
+    <p>
+      Chaque ligne correspond à la direction observée de SPY, chaque colonne à une prédiction. La
+      diagonale compte les directions exactes ; « Aucune » signale une direction manquante.
+    </p>
+    <div class="pair">
+      <div v-for="matrix in matrices" :key="matrix.name">
+        <h3>{{ matrix.name }}</h3>
+        <Plot :option="matrix.option" :label="`Matrice de confusion · ${matrix.name}`" />
+      </div>
+    </div>
+    <small
+      >Survolez une case pour lire sa part des séances de la ligne. Les deux matrices utilisent la
+      même échelle de couleur.</small
+    >
+  </section>
+  <section class="box">
+    <div class="eyebrow">DIRECTION · ÉVOLUTION PAR SÉANCE</div>
+    <h2>Exactitude glissante sur 20 séances</h2>
+    <Plot
+      v-if="run.days.length >= 20"
+      :option="rolling"
+      label="Exactitude directionnelle sur 20 séances"
+    />
+    <p v-else>{{ run.days.length }} séance(s) sur les 20 nécessaires à la première fenêtre.</p>
+    <small
+      >Pour chaque fenêtre de 20 séances, seules les directions prédites entrent dans le calcul.
+      Sans prédiction, il n’y a pas de point. Les tirets marquent le repère de 50 %.</small
+    >
+  </section>
   <section v-if="fixed" class="box">
     <div class="section-head">
       <h2>Examiner un exemple</h2>
@@ -71,10 +111,10 @@ function difference(key: string) {
     <div class="pair">
       <div v-for="v in variants" :key="v">
         <h3>{{ names[v] }}</h3>
-        <pre>{{ fixed.fixed[v].raw }}</pre>
+        <pre>{{ fixed.fixed[v]?.raw ?? 'Aucune réponse' }}</pre>
         <details>
           <summary>Contrôles</summary>
-          <pre>{{ pretty(fixed.fixed[v].checks) }}</pre>
+          <pre>{{ pretty(fixed.fixed[v]?.checks ?? {}) }}</pre>
         </details>
       </div>
     </div>
@@ -93,9 +133,5 @@ function difference(key: string) {
       <p>{{ Object.keys(run.human ?? {}).length }} évaluations en aveugle enregistrées.</p>
       <pre v-if="fixed">{{ pretty(fixed.human ?? {}) }}</pre>
     </template>
-    <details>
-      <summary>Entraînement et identité des modèles</summary>
-      <pre>{{ pretty({ models: run.manifest.models, training: run.manifest.training }) }}</pre>
-    </details>
   </section>
 </template>
