@@ -89,6 +89,19 @@ npm run build
 
 On Windows use `.venv\Scripts\python.exe -m uvicorn marketgpt_api.offline:app --host 127.0.0.1 --port 8000`. Open **http://127.0.0.1:8000/#lab**, select **Import bundle**, and choose the transferred `defence.json`. Results persist in the local SQLite database. The offline server serves compiled assets and result endpoints only. No GPU service, Ollama, market API, internet connection or experiment worker participates.
 
+To skip the manual copy, run `powershell -ExecutionPolicy Bypass -File scripts\sync-server.ps1` from the repository root while the local API is running: it exports every completed experiment on the GPU server, downloads the bundles and imports them, and scores the Guardian news on the server when `data\news\spy-news.json` is missing locally (`-News` forces it, `-SkipNews` skips it). The news build runs detached under a lock (`~/marketgpt/news-build.log`), so interrupting the script neither kills it nor starts a second one. `-SetupKey` installs an SSH key once so later runs need no password; with the key, `-Wait` polls the server every 5 minutes, syncs once no experiment is queued or running, and shows a Windows notification with the outcome.
+
+Related helpers, all in `scripts\`:
+
+| Script | Where | Purpose |
+|---|---|---|
+| `setup-laptop.ps1` | laptop | `pip-system-certs` for TLS inspection, CPU torch, SSH key |
+| `server-status.ps1` | laptop | Read-only summary: experiments, logs, GPU use per user, tmux, jobs (`-Watch 5` refreshes) |
+| `run-profile.sh <profile>` | server | Waits until the lab queue is empty and the GPU has enough free memory, then train → export → `lab run` (logs `train-<profile>.log`, `lab-<profile>.log`) |
+| `update-server.sh` | server | Refuses while jobs run, `git pull --ff-only`, rebuilds archive/pilot only when their inputs changed and keeps the previous ones; never runs `uv sync` |
+| `compare-runs.py` | laptop | Markdown table of synced bundles: training, portfolio and model-output metrics |
+| `capture-lab.ps1` | laptop | Full-page screenshots of Market Intelligence and each Trading Lab tab, using Edge |
+
 **Three-minute walkthrough**
 
 | Time | Show | Explain |
