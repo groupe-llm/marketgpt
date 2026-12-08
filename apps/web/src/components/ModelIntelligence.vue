@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { names, number, percent, pretty, variants, type Report } from '../experiment'
+import { computed, defineAsyncComponent, ref } from 'vue'
+import { colors, names, number, percent, pretty, variants, type Report } from '../experiment'
 
+import { finite, type ChartSeries } from '../visualization/data'
+const Chart = defineAsyncComponent(() => import('./ResearchChart.vue'))
 const props = defineProps<{ run: Report }>()
 const example = ref(0)
 const fixed = computed(() => props.run.days[example.value])
@@ -18,6 +20,29 @@ const checks = [
   ['accuracy', 'Direction exacte'],
 ] as const
 
+const comparison = computed<ChartSeries[]>(() => variants.map(v => ({
+  name: names[v], kind: 'bar', color: colors[v],
+  values: checks.map(([key]) => {
+    const value = finite(props.run.intelligence[v][key])
+    return value === null ? null : value * 100
+  }),
+})))
+const latency = computed<ChartSeries[]>(() => variants.map(v => ({
+  name: names[v], color: colors[v], values: props.run.days.map(d => d.fixed[v]?.cached ? null : finite(d.fixed[v]?.seconds)),
+})))
+const throughput = computed<ChartSeries[]>(() => variants.map(v => ({
+  name: names[v], color: colors[v], values: props.run.days.map(d => {
+    const p = d.fixed[v], n = finite(p?.tokens_out), t = finite(p?.seconds)
+    return !p || p.cached || n === null || t === null || t <= 0 ? null : n / t
+  }),
+})))
+const training = computed(() => props.run.manifest.training)
+const trainingLoss = computed<ChartSeries[]>(() => {
+  const t = training.value
+  const validation = t?.validation
+  const loss = typeof validation === 'object' && validation !== null && 'eval_loss' in validation ? finite(validation.eval_loss) : null
+  return [{ name: 'Loss finale rapportée', kind: 'bar', values: [finite(t?.training_loss), loss] }]
+})
 function difference(key: string) {
   const a = props.run.intelligence.original[key]
   const b = props.run.intelligence.specialized[key]
@@ -29,6 +54,8 @@ function difference(key: string) {
   <section class="box">
     <div class="eyebrow">ÉVALUATION À ENTRÉES IDENTIQUES</div>
     <h2>Mêmes indices, même portefeuille</h2>
+    <Chart :dates="checks.map(c => c[1])" :series="comparison" :bounds="[0, 100]" unit="%" horizontal label="Contrôles automatiques comparés" />
+    <p>{{ run.days.length }} entrées communes enregistrées. L’exactitude est conditionnelle à la couverture directionnelle ; les identifiants cités ne prouvent pas à eux seuls la qualité du raisonnement.</p>
     <div class="scroll">
       <table>
         <thead>
@@ -56,6 +83,12 @@ function difference(key: string) {
       >Une réponse invalide en portefeuille n'est pas appliquée : la position est conservée et la
       décision est comptée dans « Décisions remplacées ».</small
     >
+  </section>
+  <section class="box">
+    <h2>Coût de génération</h2>
+    <Chart :dates="run.days.map(d => d.day)" :series="latency" unit="s" label="Durée de génération à entrées fixes (hors cache)" group="model-diagnostics" />
+    <Chart :dates="run.days.map(d => d.day)" :series="throughput" unit="tok/s" label="Débit de génération à entrées fixes (hors cache)" group="model-diagnostics" compact />
+    <small>Les réponses en cache et les mesures absentes sont représentées par des lacunes, pas des zéros.</small>
   </section>
   <section v-if="fixed" class="box">
     <div class="section-head">
@@ -95,6 +128,7 @@ function difference(key: string) {
     </template>
     <details>
       <summary>Entraînement et identité des modèles</summary>
+      <Chart v-if="training" :dates="['Apprentissage', 'Validation']" :series="trainingLoss" unit="" horizontal label="Pertes finales disponibles (pas une courbe d’apprentissage)" />
       <pre>{{ pretty({ models: run.manifest.models, training: run.manifest.training }) }}</pre>
     </details>
   </section>
