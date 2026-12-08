@@ -40,6 +40,7 @@ let observer: ResizeObserver | undefined
 let lastGroup = ''
 let lastHorizontal = false
 let lastScale = ''
+let lastDateSet = ''
 const valid = computed(() => props.series.some(s => s.values.some(v => finite(v) !== null) ||
   s.candles?.some(v => v !== null && v.every(n => finite(n) !== null))))
 const canLog = computed(() => !props.horizontal && !props.bounds && props.baseline === undefined &&
@@ -62,7 +63,7 @@ function draw() {
     const ink = css.getPropertyValue('--text-2').trim() || css.getPropertyValue('--muted').trim() || css.color
     const grid = css.getPropertyValue('--line').trim() || css.getPropertyValue('--border').trim() || '#8190a333'
     const bg = css.getPropertyValue('--paper').trim() || css.getPropertyValue('--panel').trim() || '#162129'
-    const horizontal = props.horizontal
+    const horizontal = !!props.horizontal
     const category = { type: 'category' as const, data: props.dates,
       boundaryGap: horizontal || props.series.some(s => s.kind === 'bar' || s.kind === 'candle'),
       axisLabel: { color: ink, hideOverlap: true, width: horizontal ? 155 : 90, overflow: 'truncate' as const },
@@ -82,6 +83,7 @@ function draw() {
       if (s.kind === 'candle') return {
         ...base, type: 'candlestick' as const, data: props.dates.map((_, j) => s.candles?.[j] ?? '-'),
         itemStyle: { color: '#16A085', color0: '#D65C67', borderColor: '#16A085', borderColor0: '#D65C67' },
+        markLine: props.cutoff ? { silent: true, symbol: 'none' as const, label: { formatter: 'Cutoff', color: ink }, data: [{ xAxis: props.cutoff }] } : undefined,
       }
       const data = props.dates.map((_, j) => finite(s.values[j]))
       if (s.kind === 'bar') return {
@@ -125,10 +127,12 @@ function draw() {
       ],
       series: series as EChartsOption['series'],
     }
-    const reset = horizontal !== lastHorizontal || scale.value !== lastScale
+    const dateSet = props.dates[0] ?? ''
+    const reset = horizontal !== lastHorizontal || scale.value !== lastScale || dateSet !== lastDateSet
     chart.setOption(options, reset ? { notMerge: true } : { replaceMerge: ['series'] })
     lastHorizontal = horizontal
     lastScale = scale.value
+    lastDateSet = dateSet
     syncGroup()
     error.value = ''
   } catch (e) { error.value = String(e) }
@@ -178,13 +182,14 @@ watch(() => [props.dates, props.series, props.markers, props.unit, props.palette
     if (!canLog.value) scale.value = 'value'
     selected.value = Math.min(selected.value, Math.max(0, props.dates.length - 1))
     draw()
+    void nextTick(() => chart?.resize())
   }, { deep: true })
 watch(scale, draw)
 onBeforeUnmount(() => { observer?.disconnect(); chart?.dispose(); chart = undefined })
 </script>
 
 <template>
-  <div ref="frame" class="chart-frame" :class="{ 'chart-expanded': expanded, 'chart-compact': compact, 'chart-horizontal': horizontal }">
+  <div ref="frame" class="chart-frame" :class="{ 'chart-expanded': expanded, 'chart-compact': compact, 'chart-horizontal': horizontal, 'chart-presentation': presentation }">
     <div v-if="!presentation" class="chart-tools" aria-label="Contrôles du graphique">
       <template v-if="!horizontal">
         <button type="button" @click="range(20)">20 s.</button>
@@ -227,6 +232,7 @@ onBeforeUnmount(() => { observer?.disconnect(); chart?.dispose(); chart = undefi
 .chart-compact .chart-canvas { height: 240px; }
 .chart-horizontal .chart-canvas { height: 400px; }
 .chart-expanded .chart-canvas { height: min(74vh, 760px) !important; }
+.chart-presentation .chart-canvas { height: max(360px, 42vh) !important; }
 .chart-session input { max-width: 110px; vertical-align: middle; }
 .chart-data-table { max-height: 250px; overflow: auto; }
 .chart-data-table table { width: 100%; border-collapse: collapse; }
