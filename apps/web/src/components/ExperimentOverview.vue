@@ -2,6 +2,7 @@
 import { computed, defineAsyncComponent, ref } from 'vue'
 import { colors, money, names, number, percent, strategies, type Report } from '../experiment'
 
+import { rollingVolatility, type ChartSeries } from '../visualization/data'
 const Chart = defineAsyncComponent(() => import('./ResearchChart.vue'))
 const props = defineProps<{ run: Report }>()
 
@@ -48,7 +49,7 @@ const makeSeries = (metric: Measure) =>
       if (metric === 'exposure') return d.strategies[s].exposure * 100
       return v
     })
-    return { name: names[s], values: [metric === 'equity' ? initial.value : 0, ...values] }
+    return { name: names[s], color: colors[s], values: [metric === 'equity' ? initial.value : 0, ...values], markers: metric === 'equity' || metric === 'return' ? props.run.days.flatMap((d,i) => d.strategies[s].fill ? [i+1] : []) : [] }
   })
 const series = computed(() => makeSeries(measure.value))
 const drawdown = computed(() => makeSeries('drawdown'))
@@ -57,6 +58,24 @@ const excess = computed(() => strategies.filter(s => s !== 'passive').map(s => (
 const pnl = computed(() => strategies.map(s => ({ name: names[s], color: colors[s], kind: 'bar' as const, values: props.run.days.map(d => d.strategies[s].pnl) })))
 const costs = computed(() => strategies.map(s => { let total = 0; return { name: names[s], color: colors[s], values: [0, ...props.run.days.map(d => { const fill = d.strategies[s].fill; total += (fill?.fee ?? 0) + (fill?.slippage ?? 0); return total })] } }))
 
+const strategy = ref<typeof strategies[number]>('specialized')
+const target = computed<ChartSeries[]>(() => [
+  { name: 'Cible à la décision', kind: 'step', color: '#D39A38', values: props.run.days.map(d => d.strategies[strategy.value].allocation.target * 100) },
+  { name: 'Exposition avant décision', color: colors[strategy.value], values: props.run.days.map(d => d.strategies[strategy.value].previous_exposure * 100) },
+])
+const rolling = computed<ChartSeries[]>(() => strategies.map(s => ({
+  name: names[s], color: colors[s], values: rollingVolatility([initial.value, ...props.run.days.map(d => d.strategies[s].equity)]),
+})))
+const months = computed(() => [...new Set(props.run.days.map(d => d.next_session.slice(0,7)))])
+const monthly = computed(() => strategies.map(s => ({
+  strategy: s, cells: months.value.map(month => {
+    const start = props.run.days.findIndex(d => d.next_session.startsWith(month))
+    const days = props.run.days.filter(d => d.next_session.startsWith(month))
+    const baseline = start === 0 ? initial.value : props.run.days[start - 1].strategies[s].equity
+    const end = days.at(-1)?.strategies[s].equity
+    return end === undefined || !baseline ? null : end / baseline - 1
+  }),
+})))
 function fmt(v: number | null | undefined, unit: string) {
   if (unit === '%') return percent(v)
   if (unit === '$') return money(v)
@@ -114,6 +133,24 @@ function fmt(v: number | null | undefined, unit: string) {
     <Chart :dates="dates.slice(1)" :series="pnl" :baseline="0" label="PnL par séance" />
     <h2>Coûts d'exécution cumulés</h2>
     <Chart :dates="dates" :series="costs" :baseline="0" label="Coûts cumulés" />
+    <h2>Volatilité annualisée glissante · 20 rendements</h2>
+    <Chart :dates="dates" :series="rolling" unit="%" label="Volatilité glissante des portefeuilles" />
+    <h2>Exposition avant décision et cible demandée</h2>
+    <select v-model="strategy" aria-label="Stratégie à examiner">
+      <option v-for="s in strategies" :key="s" :value="s">{{ names[s] }}</option>
+    </select>
+    <Chart :dates="run.days.map(d => d.day)" :series="target" unit="%" :bounds="[0, 100]" label="Exposition à la date de décision" />
+    <h2>Rendements mensuels observés</h2>
+    <small>Les premier et dernier mois peuvent être partiels. Rendements composés à partir des valeurs de compte enregistrées.</small>
+    <div class="scroll">
+      <table>
+        <caption>Rendements sur les séances disponibles uniquement</caption>
+        <thead><tr><th>Stratégie</th><th v-for="month in months" :key="month">{{ month }}</th></tr></thead>
+        <tbody><tr v-for="row in monthly" :key="row.strategy"><th>{{ names[row.strategy] }}</th>
+          <td v-for="(v, i) in row.cells" :key="i" :style="{ backgroundColor: v === null ? 'transparent' : v >= 0 ? 'rgba(22,160,133,' + Math.min(.5, Math.abs(v) * 5) + ')' : 'rgba(214,92,103,' + Math.min(.5, Math.abs(v) * 5) + ')' }">{{ percent(v) }}</td>
+        </tr></tbody>
+      </table>
+    </div>
   </details>
   <section class="box">
     <h2>Performances comparées</h2>
