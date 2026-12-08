@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   browser:
-    if: github.head_ref == 'feat/unified-visualization-engine'
+    if: github.head_ref == 'fix/visualization-browser-validation'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
