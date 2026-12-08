@@ -72,6 +72,23 @@ def test(root, shots):
             click("Vue d'ensemble")
             expect(page.get_by_text("Performances comparées")).to_be_visible()
             page.locator("canvas").first.wait_for()
+            expect(page.get_by_text("Repli depuis le sommet", exact=True).last).to_be_visible()
+            expect(page.get_by_text("Exposition réalisée à la clôture")).to_be_visible()
+            overview = page.locator(".chart-frame").first
+            overview.get_by_role("button", name="20 s.", exact=True).click()
+            with page.expect_download() as exported:
+                overview.get_by_role("button", name="CSV", exact=True).click()
+            csv_path = root / "chart.csv"
+            exported.value.save_as(csv_path)
+            assert len(csv_path.read_text().splitlines()) == 22
+            with page.expect_download() as image:
+                overview.get_by_role("button", name="PNG", exact=True).click()
+            png_path = root / "chart.png"
+            image.value.save_as(png_path)
+            assert png_path.read_bytes().startswith(b"\\x89PNG")
+            click("Mode présentation")
+            expect(overview.get_by_role("button", name="PNG", exact=True)).to_have_count(0)
+            click("Mode recherche")
             page.screenshot(path=shots / "overview.png")
             click("Qualité des réponses")
             expect(page.get_by_text("Mêmes indices, même portefeuille")).to_be_visible()
@@ -79,13 +96,16 @@ def test(root, shots):
             click("Rejouer les décisions")
             click("Suivante →")
             expect(page.get_by_role("button", name="Révéler le résultat observé")).to_be_visible()
+            assert page.get_by_text("Clôture suivante", exact=True).count() == 0
             page.screenshot(path=shots / "replay-before.png")
             click("Révéler le résultat observé")
             expect(page.get_by_text("Parts échangées")).to_be_visible()
+            expect(page.get_by_text("Clôture suivante", exact=True)).to_have_count(1)
             page.locator(".outcome").scroll_into_view_if_needed()
             page.screenshot(path=shots / "replay-after.png")
             click("Passer à la séance suivante →")
             expect(page.get_by_role("button", name="Révéler le résultat observé")).to_be_visible()
+            assert page.get_by_text("Clôture suivante", exact=True).count() == 0
             with page.expect_download() as downloaded:
                 click("Exporter")
             bundle = root / "saved.json"

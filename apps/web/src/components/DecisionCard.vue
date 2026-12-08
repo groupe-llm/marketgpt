@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { ACTION_LABELS, type Decision } from '../api'
 
+import { research, type Snapshot } from '../research'
+const Chart = defineAsyncComponent(() => import('./ResearchChart.vue'))
 const props = defineProps<{ decision: Decision }>()
 
 const pct = computed(() => Math.round(props.decision.confidence * 100))
@@ -14,6 +16,37 @@ const date = computed(() =>
   }),
 )
 const glyph = computed(() => ({ buy: '▲', sell: '▼', hold: '◆' })[props.decision.action])
+const snapshot = ref<Snapshot>()
+const pending = ref(false)
+const requested = ref(false)
+const error = ref('')
+let sequence = 0
+watch(
+  () => props.decision.as_of,
+  () => {
+    sequence++
+    snapshot.value = undefined
+    pending.value = false
+    requested.value = false
+    error.value = ''
+  },
+)
+async function loadObservations() {
+  const token = ++sequence
+  requested.value = true
+  pending.value = true
+  error.value = ''
+  try {
+    const data = await research<Snapshot>(
+      'intelligence?day=' + encodeURIComponent(props.decision.as_of) + '&source=team',
+    )
+    if (token === sequence) snapshot.value = data
+  } catch (e) {
+    if (token === sequence) error.value = String(e)
+  } finally {
+    if (token === sequence) pending.value = false
+  }
+}
 </script>
 
 <template>
@@ -49,6 +82,28 @@ const glyph = computed(() => ({ buy: '▲', sell: '▼', hold: '◆' })[props.de
       <li v-for="f in decision.key_factors" :key="f">{{ f }}</li>
     </ul>
 
+    <details class="observations">
+      <summary>Graphique de contexte (sans nouvel appel LLM)</summary>
+      <p>
+        Observation consultée séparément ; elle ne constitue pas un enregistrement des entrées
+        exactes de cette réponse.
+      </p>
+      <button v-if="!snapshot" type="button" :disabled="pending" @click="loadObservations">
+        {{ pending ? 'Chargement…' : requested ? 'Réessayer' : 'Charger les cours' }}
+      </button>
+      <p v-if="error" role="alert">{{ error }}</p>
+      <template v-if="snapshot">
+        <small>{{ snapshot.source }} · {{ snapshot.cutoff }}</small>
+        <Chart
+          v-if="snapshot.history.length"
+          :dates="snapshot.history.map((p) => p.session)"
+          :series="[{ name: 'SPY', values: snapshot.history.map((p) => p.close) }]"
+          compact
+          label="Clôtures observées de SPY"
+        />
+        <p v-else>Aucun cours disponible.</p>
+      </template>
+    </details>
     <a :href="'#intelligence?day=' + decision.as_of">Inspecter les observations du {{ date }}</a>
     <footer class="disclaimer">{{ decision.disclaimer }}</footer>
   </article>
@@ -64,7 +119,7 @@ const glyph = computed(() => ({ buy: '▲', sell: '▼', hold: '◆' })[props.de
   border-radius: 18px;
   padding: 20px 22px 16px;
   overflow: hidden;
-  max-width: 620px;
+  max-width: min(720px, 100%);
 }
 .card[data-action='buy'] {
   --tone: var(--buy);

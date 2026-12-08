@@ -3,6 +3,14 @@ import ModelComparison from './ModelComparison.vue'
 import { computed, ref, watch } from 'vue'
 import { research, usd, pct, type Snapshot } from '../research'
 import ResearchChart from './ResearchChart.vue'
+import {
+  candle,
+  movingAverage,
+  rsi,
+  rollingVolatility,
+  finite,
+  type ChartSeries,
+} from '../visualization/data'
 const day = ref(
     new URLSearchParams(location.hash.split('?')[1]).get('day') ??
       new Date().toISOString().slice(0, 10),
@@ -75,12 +83,47 @@ const chartDates = computed(() => [
   ...prices.value.map((p) => p.session),
   ...(forecasts.value.length ? ['Prochaine clôture'] : []),
 ])
-const chartSeries = computed(() => [
-  { name: 'Clôture observée', values: prices.value.map((p) => p.close) },
+const candles = computed(() => prices.value.map(candle))
+const hasOhlc = computed(() => candles.value.length > 0 && candles.value.every((v) => v !== null))
+const indicatorOverlay = ref(false)
+const closes = computed(() => prices.value.map((p) => p.close))
+const padding = (values: (number | null)[]) => (forecasts.value.length ? [...values, null] : values)
+const chartSeries = computed<ChartSeries[]>(() => [
+  {
+    name: 'Clôture observée',
+    values: padding(closes.value),
+    kind: hasOhlc.value ? 'candle' : 'line',
+    candles: hasOhlc.value
+      ? [...candles.value, ...(forecasts.value.length ? [null] : [])]
+      : undefined,
+  },
+  ...(indicatorOverlay.value
+    ? [20, 50].map((n) => ({
+        name: 'MM ' + n,
+        values: padding(movingAverage(closes.value, n)),
+      }))
+    : []),
   ...forecasts.value.map((p) => ({
     name: p.family + ' · prévision',
-    values: [...prices.value.map(() => null), p.predicted_close_usd],
+    kind: 'point' as const,
+    values: [...closes.value.map(() => null), p.predicted_close_usd],
   })),
+])
+const volume = computed(() =>
+  padding(prices.value.map((p) => finite((p as { volume?: unknown }).volume))),
+)
+const rsiSeries = computed<ChartSeries[]>(() => [
+  { name: 'RSI 14', color: '#A78BFA', values: padding(rsi(closes.value)) },
+])
+const volSeries = computed<ChartSeries[]>(() => [
+  { name: 'Volatilité 20 séances annualisée', values: padding(rollingVolatility(closes.value)) },
+])
+const sentimentSeries = computed<ChartSeries[]>(() => [
+  {
+    name: 'Sentiment des articles disponibles',
+    kind: 'bar',
+    values: (snapshot.value?.news ?? []).map((n) => finite(n.sentiment)),
+  },
 ])
 const agreement = computed(() => {
   if (forecasts.value.length !== 2 || !latest.value) return ''
@@ -134,17 +177,65 @@ const agreement = computed(() => {
       </div>
       <section>
         <h2>Prix observé</h2>
+        <p>
+          {{ hasOhlc ? 'OHLC observé' : 'Clôtures uniquement : OHLC complet non fourni.' }} ·
+          {{ snapshot.cutoff }}
+        </p>
+        <label
+          ><input v-model="indicatorOverlay" type="checkbox" /> Moyennes mobiles 20 / 50
+          séances</label
+        >
         <ResearchChart
           v-if="prices.length"
           :dates="chartDates"
           :series="chartSeries"
-          label="Cours de clôture de SPY en dollars"
+          label="Cours de SPY et prévisions ponctuelles distinctes"
+          group="market-intelligence"
+          :cutoff="latest?.session"
         />
         <p v-else>Aucun prix disponible.</p>
+        <template v-if="prices.length">
+          <ResearchChart
+            v-if="volume.some((v) => v !== null)"
+            :dates="chartDates"
+            :series="[{ name: 'Volume', kind: 'bar', values: volume }]"
+            unit="parts"
+            group="market-intelligence"
+            compact
+            label="Volume observé"
+          />
+          <ResearchChart
+            :dates="chartDates"
+            :series="rsiSeries"
+            unit=""
+            :bounds="[0, 100]"
+            group="market-intelligence"
+            compact
+            label="RSI 14 calculé sur les clôtures disponibles"
+          />
+          <ResearchChart
+            :dates="chartDates"
+            :series="volSeries"
+            unit="%"
+            group="market-intelligence"
+            compact
+            label="Volatilité annualisée sur 20 rendements"
+          />
+        </template>
       </section>
       <div class="split">
         <section>
           <h2>Actualités disponibles</h2>
+          <ResearchChart
+            v-if="sentimentSeries[0].values.some((v) => v !== null)"
+            :dates="snapshot.news.map((n, i) => i + 1 + ' · ' + n.published_at.slice(0, 10))"
+            :series="sentimentSeries"
+            unit=""
+            :bounds="[-1, 1]"
+            :baseline="0"
+            compact
+            label="Sentiment par article disponible"
+          />
           <article v-for="n in snapshot.news" :key="n.headline + n.published_at">
             <small>{{ n.source }} · {{ n.published_at }}</small>
             <h3>
