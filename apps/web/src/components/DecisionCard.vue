@@ -21,20 +21,25 @@ const pending = ref(false)
 const requested = ref(false)
 const error = ref('')
 let sequence = 0
-watch(() => props.decision.as_of, () => {
-  sequence++
-  snapshot.value = undefined
-  pending.value = false
-  requested.value = false
-  error.value = ''
-})
+watch(
+  () => props.decision.as_of,
+  () => {
+    sequence++
+    snapshot.value = undefined
+    pending.value = false
+    requested.value = false
+    error.value = ''
+  },
+)
 async function loadObservations() {
   const token = ++sequence
   requested.value = true
   pending.value = true
   error.value = ''
   try {
-    const data = await research<Snapshot>('intelligence?day=' + encodeURIComponent(props.decision.as_of) + '&source=team')
+    const data = await research<Snapshot>(
+      'intelligence?day=' + encodeURIComponent(props.decision.as_of) + '&source=team',
+    )
     if (token === sequence) snapshot.value = data
   } catch (e) {
     if (token === sequence) error.value = String(e)
@@ -79,12 +84,23 @@ async function loadObservations() {
 
     <details class="observations">
       <summary>Graphique de contexte (sans nouvel appel LLM)</summary>
-      <p>Observation consultée séparément ; elle ne constitue pas un enregistrement des entrées exactes de cette réponse.</p>
-      <button v-if="!snapshot" type="button" :disabled="pending" @click="loadObservations">{{ pending ? 'Chargement…' : requested ? 'Réessayer' : 'Charger les cours' }}</button>
+      <p>
+        Observation consultée séparément ; elle ne constitue pas un enregistrement des entrées
+        exactes de cette réponse.
+      </p>
+      <button v-if="!snapshot" type="button" :disabled="pending" @click="loadObservations">
+        {{ pending ? 'Chargement…' : requested ? 'Réessayer' : 'Charger les cours' }}
+      </button>
       <p v-if="error" role="alert">{{ error }}</p>
       <template v-if="snapshot">
         <small>{{ snapshot.source }} · {{ snapshot.cutoff }}</small>
-        <Chart v-if="snapshot.history.length" :dates="snapshot.history.map(p => p.session)" :series="[{ name: 'SPY', values: snapshot.history.map(p => p.close) }]" compact label="Clôtures observées de SPY" />
+        <Chart
+          v-if="snapshot.history.length"
+          :dates="snapshot.history.map((p) => p.session)"
+          :series="[{ name: 'SPY', values: snapshot.history.map((p) => p.close) }]"
+          compact
+          label="Clôtures observées de SPY"
+        />
         <p v-else>Aucun cours disponible.</p>
       </template>
     </details>

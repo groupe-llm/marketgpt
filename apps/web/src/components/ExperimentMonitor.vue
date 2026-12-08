@@ -69,25 +69,44 @@ watch([comparator, () => props.id], async () => {
   }
 })
 
-const dates = computed(() => props.run?.days.map(d => d.day) ?? [])
-const latency = computed<ChartSeries[]>(() => variants.map(v => ({
-  name: names[v], color: colors[v],
-  values: (props.run?.days ?? []).map(d => {
-    const p = d.strategies[v].inference
-    return p && !p.cached ? finite(p.seconds) : null
-  }),
-})))
-const calls = computed<ChartSeries[]>(() => variants.map(v => ({
-  name: names[v], color: colors[v], kind: 'bar',
-  values: (props.run?.days ?? []).map(d => {
-    const p = d.strategies[v].inference
-    return p && !p.cached ? finite(p.tokens_out) : null
-  }),
-})))
-const comparison = computed<ChartSeries[]>(() => [props.run, compared.value].flatMap((run, i) => run ? [{
-  name: i === 0 ? 'Expérience active' : 'Comparaison', kind: 'bar' as const,
-  values: strategies.map(s => { const r = finite(run.metrics[s].total_return); return r === null ? null : 100 * r }),
-}] : []))
+const dates = computed(() => props.run?.days.map((d) => d.day) ?? [])
+const latency = computed<ChartSeries[]>(() =>
+  variants.map((v) => ({
+    name: names[v],
+    color: colors[v],
+    values: (props.run?.days ?? []).map((d) => {
+      const p = d.strategies[v].inference
+      return p && !p.cached ? finite(p.seconds) : null
+    }),
+  })),
+)
+const calls = computed<ChartSeries[]>(() =>
+  variants.map((v) => ({
+    name: names[v],
+    color: colors[v],
+    kind: 'bar',
+    values: (props.run?.days ?? []).map((d) => {
+      const p = d.strategies[v].inference
+      return p && !p.cached ? finite(p.tokens_out) : null
+    }),
+  })),
+)
+const comparison = computed<ChartSeries[]>(() =>
+  [props.run, compared.value].flatMap((run, i) =>
+    run
+      ? [
+          {
+            name: i === 0 ? 'Expérience active' : 'Comparaison',
+            kind: 'bar' as const,
+            values: strategies.map((s) => {
+              const r = finite(run.metrics[s].total_return)
+              return r === null ? null : 100 * r
+            }),
+          },
+        ]
+      : [],
+  ),
+)
 function cancel() {
   if (window.confirm("Annuler l'expérience en conservant ses séances enregistrées ?"))
     emit('command', 'cancel')
@@ -146,9 +165,22 @@ function cancel() {
     <details v-if="dates.length">
       <summary>Télémétrie enregistrée</summary>
       <h3>Latence des décisions de portefeuille, hors cache</h3>
-      <Chart :dates="dates" :series="latency" unit="s" group="monitor" label="Durée mesurée des décisions" />
+      <Chart
+        :dates="dates"
+        :series="latency"
+        unit="s"
+        group="monitor"
+        label="Durée mesurée des décisions"
+      />
       <h3>Tokens générés, hors cache</h3>
-      <Chart :dates="dates" :series="calls" unit="tokens" group="monitor" label="Tokens de sortie mesurés" compact />
+      <Chart
+        :dates="dates"
+        :series="calls"
+        unit="tokens"
+        group="monitor"
+        label="Tokens de sortie mesurés"
+        compact
+      />
     </details>
     <details>
       <summary>Journal d'exécution (50 dernières lignes)</summary>
@@ -174,7 +206,15 @@ function cancel() {
       </option>
     </select>
     <p v-if="comparisonError">{{ comparisonError }}</p>
-    <Chart v-if="compared" :dates="strategies.map(s => names[s])" :series="comparison" unit="%" :baseline="0" horizontal label="Comparaison des rendements entre expériences compatibles" />
+    <Chart
+      v-if="compared"
+      :dates="strategies.map((s) => names[s])"
+      :series="comparison"
+      unit="%"
+      :baseline="0"
+      horizontal
+      label="Comparaison des rendements entre expériences compatibles"
+    />
     <div v-if="compared" class="scroll">
       <table>
         <thead>

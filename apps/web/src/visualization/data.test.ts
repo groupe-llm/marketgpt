@@ -32,10 +32,12 @@ describe('chart data', () => {
   })
 
   it('exports complete observations and keeps missing values empty', () => {
-    expect(makeCsv(['2025-01-02', '2025-01-03'], [{ name: 'Model', values: [0, null] }]))
-      .toBe('"Observation","Model"\r\n"2025-01-02",0\r\n"2025-01-03",')
-    expect(makeCsv(['d'], [{ name: 'SPY', kind: 'candle', values: [11], candles: [[10, 11, 9, 12]] }]))
-      .toContain('"d",10,11,9,12')
+    expect(makeCsv(['2025-01-02', '2025-01-03'], [{ name: 'Model', values: [0, null] }])).toBe(
+      '"Observation","Model"\r\n"2025-01-02",0\r\n"2025-01-03",',
+    )
+    expect(
+      makeCsv(['d'], [{ name: 'SPY', kind: 'candle', values: [11], candles: [[10, 11, 9, 12]] }]),
+    ).toContain('"d",10,11,9,12')
     expect(makeCsv(['=1+1'], [{ name: '@formula', values: [1] }])).toContain('"\'=1+1",1')
   })
 })
