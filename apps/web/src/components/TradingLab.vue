@@ -15,10 +15,12 @@ import ExperimentOverview from './ExperimentOverview.vue'
 import ModelIntelligence from './ModelIntelligence.vue'
 
 const Replay = defineAsyncComponent(() => import('./DecisionReplay.vue'))
+const TrainingCurves = defineAsyncComponent(() => import('./TrainingCurves.vue'))
 const Legacy = defineAsyncComponent(() => import('./LegacyTradingLab.vue'))
 
 const tabs = {
   overview: "Vue d'ensemble",
+  training: 'Entraînement',
   intelligence: 'Qualité des réponses',
   replay: 'Rejouer les décisions',
   experiments: 'Expériences',
@@ -222,7 +224,13 @@ async function download() {
     <p v-if="error" role="alert" class="issue">
       {{ error }} <button @click="error = ''">Fermer</button>
     </p>
-    <section v-if="tab !== 'experiments' && !last" class="blank">
+    <TrainingCurves
+      v-if="tab === 'training' && run"
+      :key="id"
+      :run="run"
+      :history="history.filter((h) => h.id !== id)"
+    />
+    <section v-else-if="tab !== 'experiments' && !last" class="blank">
       <h2>{{ run ? 'En attente de la première séance' : "Aucun résultat d'expérience" }}</h2>
       <p>
         {{

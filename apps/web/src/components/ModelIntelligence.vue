@@ -1,12 +1,20 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref } from 'vue'
 import { colors, names, number, percent, pretty, variants, type Report } from '../experiment'
+import { confusionCounts, confusionOption, rollingOption } from '../plots'
 
 import { finite, type ChartSeries } from '../visualization/data'
 const Chart = defineAsyncComponent(() => import('./ResearchChart.vue'))
+const Plot = defineAsyncComponent(() => import('./Plot.vue'))
 const props = defineProps<{ run: Report }>()
 const example = ref(0)
 const fixed = computed(() => props.run.days[example.value])
+const matrices = computed(() => {
+  const counts = variants.map((v) => confusionCounts(props.run.days, v))
+  const max = Math.max(1, ...counts.flat(2))
+  return variants.map((v, i) => ({ name: names[v], option: confusionOption(counts[i], max) }))
+})
+const rolling = computed(() => rollingOption(props.run.days))
 
 const checks = [
   ['adherence', 'Consignes respectées'],
@@ -48,79 +56,6 @@ const throughput = computed<ChartSeries[]>(() =>
         t = finite(p?.seconds)
       return !p || p.cached || n === null || t === null || t <= 0 ? null : n / t
     }),
-  })),
-)
-const training = computed(() => props.run.manifest.training)
-const trainingLoss = computed<ChartSeries[]>(() => {
-  const t = training.value
-  const validation = t?.validation
-  const loss =
-    typeof validation === 'object' && validation !== null && 'eval_loss' in validation
-      ? finite(validation.eval_loss)
-      : null
-  return [{ name: 'Loss finale rapportée', kind: 'bar', values: [finite(t?.training_loss), loss] }]
-})
-const logs = computed(() => {
-  const values = training.value?.logs
-  return Array.isArray(values)
-    ? values.filter(
-        (x): x is Record<string, unknown> =>
-          typeof x === 'object' && x !== null && finite(x.step) !== null,
-      )
-    : []
-})
-const steps = computed(() =>
-  [...new Set(logs.value.map((x) => Number(x.step)))].sort((a, b) => a - b),
-)
-const trainingHistory = computed<ChartSeries[]>(() =>
-  ['loss', 'eval_loss'].map((key, i) => ({
-    name: i === 0 ? 'Apprentissage' : 'Validation',
-    color: i === 0 ? colors.original : colors.specialized,
-    values: steps.value.map((step) =>
-      finite(
-        [...logs.value].reverse().find((x) => x.step === step && finite(x[key]) !== null)?.[key],
-      ),
-    ),
-  })),
-)
-const learningRate = computed<ChartSeries[]>(() => [
-  {
-    name: 'Taux d’apprentissage',
-    values: steps.value.map((step) =>
-      finite(
-        [...logs.value].reverse().find((x) => x.step === step && finite(x.learning_rate) !== null)
-          ?.learning_rate,
-      ),
-    ),
-  },
-])
-const directions = computed(() =>
-  [
-    ...new Set(
-      props.run.days.flatMap((d) =>
-        [d.observed, ...variants.map((v) => d.fixed[v]?.checks?.direction)].filter(
-          (v): v is string => typeof v === 'string' && v.length > 0,
-        ),
-      ),
-    ),
-  ].sort(),
-)
-const matrices = computed(() =>
-  variants.map((v) => ({
-    variant: v,
-    rows: directions.value.map((actual) => ({
-      actual,
-      cells: [...directions.value, 'Non prédit'].map(
-        (predicted) =>
-          props.run.days.filter(
-            (d) =>
-              d.observed === actual &&
-              (typeof d.fixed[v]?.checks?.direction === 'string' && d.fixed[v]?.checks?.direction
-                ? d.fixed[v].checks.direction
-                : 'Non prédit') === predicted,
-          ).length,
-      ),
-    })),
   })),
 )
 function denominator(key: string, v: (typeof variants)[number]) {
@@ -182,47 +117,37 @@ function difference(key: string) {
       décision est comptée dans « Décisions remplacées ».</small
     >
   </section>
-  <section v-if="directions.length" class="box">
-    <h2>Matrices de confusion directionnelle</h2>
+  <section class="box">
+    <div class="eyebrow">DIRECTION · ENTRÉES IDENTIQUES</div>
+    <h2>Matrices de confusion</h2>
     <p>
-      Lignes : direction observée. Colonnes : direction prédite, y compris les abstentions et les
-      réponses invalides.
+      Chaque ligne correspond à la direction observée de SPY, chaque colonne à une prédiction. La
+      diagonale compte les directions exactes ; « Aucune » signale une direction manquante.
     </p>
     <div class="pair">
-      <div v-for="m in matrices" :key="m.variant" class="scroll">
-        <h3>{{ names[m.variant] }}</h3>
-        <table>
-          <caption>
-            Effectifs bruts,
-            {{
-              run.days.length
-            }}
-            séances
-          </caption>
-          <thead>
-            <tr>
-              <th>Observé / prédit</th>
-              <th v-for="p in [...directions, 'Non prédit']" :key="p">{{ p }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="r in m.rows" :key="r.actual">
-              <th>{{ r.actual }}</th>
-              <td
-                v-for="(n, i) in r.cells"
-                :key="i"
-                :style="{
-                  backgroundColor:
-                    'rgba(82, 133, 223, ' + (0.5 * n) / Math.max(1, run.days.length) + ')',
-                }"
-              >
-                {{ n }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <div v-for="matrix in matrices" :key="matrix.name">
+        <h3>{{ matrix.name }}</h3>
+        <Plot :option="matrix.option" :label="`Matrice de confusion · ${matrix.name}`" />
       </div>
     </div>
+    <small
+      >Survolez une case pour lire sa part des séances de la ligne. Les deux matrices utilisent la
+      même échelle de couleur.</small
+    >
+  </section>
+  <section class="box">
+    <div class="eyebrow">DIRECTION · ÉVOLUTION PAR SÉANCE</div>
+    <h2>Exactitude glissante sur 20 séances</h2>
+    <Plot
+      v-if="run.days.length >= 20"
+      :option="rolling"
+      label="Exactitude directionnelle sur 20 séances"
+    />
+    <p v-else>{{ run.days.length }} séance(s) sur les 20 nécessaires à la première fenêtre.</p>
+    <small
+      >Pour chaque fenêtre de 20 séances, seules les directions prédites entrent dans le calcul.
+      Sans prédiction, il n’y a pas de point. Les tirets marquent le repère de 50 %.</small
+    >
   </section>
   <section class="box">
     <h2>Coût de génération</h2>
@@ -260,10 +185,10 @@ function difference(key: string) {
     <div class="pair">
       <div v-for="v in variants" :key="v">
         <h3>{{ names[v] }}</h3>
-        <pre>{{ fixed.fixed[v].raw }}</pre>
+        <pre>{{ fixed.fixed[v]?.raw ?? 'Aucune réponse' }}</pre>
         <details>
           <summary>Contrôles</summary>
-          <pre>{{ pretty(fixed.fixed[v].checks) }}</pre>
+          <pre>{{ pretty(fixed.fixed[v]?.checks ?? {}) }}</pre>
         </details>
       </div>
     </div>
@@ -282,36 +207,5 @@ function difference(key: string) {
       <p>{{ Object.keys(run.human ?? {}).length }} évaluations en aveugle enregistrées.</p>
       <pre v-if="fixed">{{ pretty(fixed.human ?? {}) }}</pre>
     </template>
-    <details>
-      <summary>Entraînement et identité des modèles</summary>
-      <template v-if="steps.length">
-        <Chart
-          :dates="steps.map(String)"
-          :series="trainingHistory"
-          unit=""
-          label="Pertes mesurées aux étapes d’optimisation"
-        />
-        <Chart
-          :dates="steps.map(String)"
-          :series="learningRate"
-          unit=""
-          compact
-          label="Taux d’apprentissage enregistré"
-        />
-        <small
-          >Les pertes de validation sont mesurées à des étapes distinctes. Les points non mesurés
-          restent absents.</small
-        >
-      </template>
-      <Chart
-        v-else-if="training"
-        :dates="['Apprentissage', 'Validation']"
-        :series="trainingLoss"
-        unit=""
-        horizontal
-        label="Pertes finales disponibles (pas une courbe d’apprentissage)"
-      />
-      <pre>{{ pretty({ models: run.manifest.models, training: run.manifest.training }) }}</pre>
-    </details>
   </section>
 </template>
