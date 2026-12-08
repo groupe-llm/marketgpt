@@ -62,20 +62,26 @@ La politique `trend-risk-imitation-v3` et le prompt d'allocation ont changé (HO
 
 ### Variante avec actualités (hypothèse de disponibilité)
 
-Avec les reçus attestés, une collecte récente exclut tous les articles des décisions passées : le pilote standard ne contient alors aucune actualité (`news_rows` nul). La variante `configs/training/news.json` les réintroduit sous une hypothèse explicite : chaque article est supposé disponible à sa date normalisée (dernière version, fin de journée pour un direct) plus 15 minutes, et son score FinBERT, issu d'un modèle figé, aurait été le même à l'époque. Cette disponibilité n'est pas attestée. L'archive le porte dans sa version (`+assumed-news-…-pub15m`) et dans sa source, ce qui la distingue de toute archive attestée. Le profil ne diffère du profil standard que par ses chemins ; ses résultats se comparent donc au standard sur les mêmes séances.
+Avec les reçus attestés, une collecte récente exclut tous les articles des décisions passées : le pilote standard ne contient alors aucune actualité (`news_rows` nul). Les profils `news` et `news-text` les réintroduisent sous une hypothèse explicite : chaque article est supposé disponible à sa date normalisée (dernière version, fin de journée pour un direct) plus 15 minutes, et son score FinBERT, issu d'un modèle figé, aurait été le même à l'époque. Cette disponibilité n'est pas attestée. L'archive le porte dans sa version (`+assumed-news-…-pub15m`) et dans sa source, ce qui la distingue de toute archive attestée.
+
+Les deux profils partagent le même jeu `data/training/pilot-news` et les réglages du profil standard. Ils ne diffèrent que par ce que lit le modèle :
+
+| Profil | Le modèle lit | Adaptateur |
+|---|---|---|
+| `news` | titre, résumé et score FinBERT de chaque article | `data/training/adapter-news` |
+| `news-text` | titre et résumé seulement | `data/training/adapter-news-text` |
+
+L'enseignant étiquette toujours à partir du score : il plafonne la cible à 50 % quand le sentiment moyen contredit la variation. Avec `news`, le modèle peut recopier un nombre. Avec `news-text`, il doit juger lui-même le ton des articles pour reproduire ce plafond, ce qui justifie un modèle de langage. Sa réponse supervisée n'énonce pas le sentiment moyen qu'il ne voit pas. Le contexte stocké garde le score, pour l'audit et l'enseignant.
 
 ```bash
-P=.venv/bin/python
-export MARKETGPT_ARCHIVE="$PWD/data/archive/spy-point-in-time.json"
-export MARKETGPT_TRAIN_CONFIG="$PWD/configs/training/news.json"
-$P -m marketgpt_market_data.collect --archive-end 2026-11-30      # prix et dividendes
-$P -m marketgpt_news.collect merge --assume-published 15          # data/news/spy-news.json requis
-$P -m marketgpt_eval.training.data --protocol configs/training/protocol.json --output data/training/pilot-news --receipts "$PWD/data/archive/first-seen.json"
-$P -m marketgpt_eval.training.validate data/training/pilot-news
-bash scripts/gpu.sh validate && bash scripts/gpu.sh smoke && bash scripts/gpu.sh train
+cp /chemin/vers/spy-news.json data/news/        # produit par marketgpt_news.collect build
+bash scripts/gpu.sh news-data                   # prix, dividendes, news supposées, pilote, audit
+grep -o '"news_rows": [0-9]*' data/training/pilot-news/manifest.json
+bash scripts/train-news.sh news-text 2          # profil, index GPU de nvidia-smi ; session tmux
+bash scripts/train-news.sh news 2               # après la fin du précédent
 ```
 
-Les articles entrent dans le contexte (titre, résumé, score), dix au plus par décision. L'enseignant n'en lit que le score : il plafonne la cible à 50 % quand le sentiment moyen contredit la variation. Le modèle apprend donc à lire un score, pas à comprendre le texte. Sur la période d'entraînement, les poids préentraînés peuvent avoir vu ces articles.
+`train-news.sh` contrôle les longueurs, lance le smoke puis l'entraînement et enregistre l'adaptateur dans une session tmux `train-<profil>`, avec le journal `train-<profil>.log`. Relancé, il reprend un entraînement interrompu ou saute les étapes terminées. Les articles entrent dans le contexte, dix au plus par décision. Sur la période d'entraînement, les poids préentraînés peuvent avoir vu ces articles.
 
 ## Entraînement et récupération
 

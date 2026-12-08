@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from collections import Counter
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -61,10 +62,35 @@ def inputs(snapshot, receipts):
     )
 
 
-def messages(context):
+def visible(context, scores=True):
+    """What the model reads. Without scores, articles keep only their headline and summary.
+
+    The teacher still labels from the FinBERT score, so the model must judge the tone of the
+    text itself to reproduce the teacher's caps.
+    """
+    if scores:
+        return context
+    signals = {
+        k: {f: x for f, x in v.items() if f != "sentiment"} if k.startswith("news_") else v
+        for k, v in context["signals"].items()
+    }
+    return {**context, "signals": signals}
+
+
+def answer(label, scores=True):
+    """The supervised answer. Without scores, it never states the hidden average sentiment."""
+    if scores:
+        return label
+    text = re.sub(
+        r"\s*Sentiment moyen des articles disponibles [+-]\d+\.\d+\.", "", label["justification"]
+    )
+    return {**label, "justification": text.strip()}
+
+
+def messages(context, scores=True):
     return [
         {"role": "system", "content": PROMPT},
-        {"role": "user", "content": json.dumps(context, sort_keys=True)},
+        {"role": "user", "content": json.dumps(visible(context, scores), sort_keys=True)},
     ]
 
 

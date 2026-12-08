@@ -46,10 +46,13 @@ def identity(variant):
         max_new_tokens=384,
         max_seconds=180,
     )
+    if not cfg.news_scores:
+        # Only recorded when set, so existing engine identities stay unchanged.
+        identity.update(news_scores=False)
     if variant == "specialized":
         record = read(cfg.output / "summary.json")
         if record["smoke"] or any(
-            record["config"][k] != v
+            record["config"].get(k, Settings.model_fields[k].default) != v
             for k, v in cfg.model_dump(mode="json").items()
             if k not in ("output", "dataset")
         ):
@@ -88,7 +91,7 @@ def infer_measured(context, variant, max_tokens=None):
         # Load the shared adapter once during paired evaluation.
         sha = identity("specialized")["adapter"] if (cfg.output / "summary.json").exists() else ""
         tokenizer, model = runtime(cfg.model_dump_json(), sha)
-        ids = prefix(tokenizer, context)
+        ids = prefix(tokenizer, context, cfg.news_scores)
         budget = ident["max_new_tokens"] if max_tokens is None else max_tokens
         if not 1 <= budget <= ident["max_new_tokens"]:
             raise ValueError("Invalid inference budget")

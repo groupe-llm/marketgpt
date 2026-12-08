@@ -158,3 +158,48 @@ def test_replay_rejects_invented_evidence(monkeypatch):
     monkeypatch.setattr(runtime, "infer", lambda *_: json.dumps(response))
     with pytest.raises(ValueError, match="absent evidence"):
         runtime.lab_allocation({"model_input": context}, {"variant": "original"})
+
+
+def test_text_only_news_hides_scores_from_model(study):
+    root, feed, protocol = study
+    article = feed.news[0]
+    receipts = {digest(article.model_dump(mode="json")): article.available_at.isoformat()}
+    rows = data.generate(protocol, feed, receipts)["train"]
+    row = next(r for r in rows if any(k.startswith("news_") for k in r["context"]["signals"]))
+    # The teacher labels from the score; the stored context keeps it for audit.
+    assert "Sentiment moyen" in row["label"]["justification"]
+    assert row["label"] == data.reference(row["context"])
+
+    shown = json.loads(data.messages(row["context"], scores=False)[1]["content"])
+    news = [v for k, v in shown["signals"].items() if k.startswith("news_")]
+    assert news and all("sentiment" not in v and v["headline"] == "unit test" for v in news)
+    assert shown["signals"]["price_return"] == row["context"]["signals"]["price_return"]
+    assert data.messages(row["context"]) == data.messages(row["context"], scores=True)
+
+    hidden = data.answer(row["label"], scores=False)
+    assert "Sentiment moyen" not in hidden["justification"]
+    assert hidden["justification"].startswith("Variation")
+    assert {k: v for k, v in hidden.items() if k != "justification"} == {
+        k: v for k, v in row["label"].items() if k != "justification"
+    }
+
+    class Tokenizer:
+        eos_token_id = 9
+
+        def apply_chat_template(self, messages, **kwargs):
+            assert "sentiment" not in messages[1]["content"]
+            return [1]
+
+        def encode(self, text, **kwargs):
+            assert "Sentiment moyen" not in text
+            return [2]
+
+    assert encode(row, Tokenizer(), 10, scores=False)["labels"] == [-100, 2, 9]
+
+
+def test_text_only_profile_differs_only_by_scores():
+    news = data.read("configs/training/news.json")
+    text = data.read("configs/training/news-text.json")
+    assert Settings.model_validate(text).news_scores is False
+    assert Settings.model_validate(news).news_scores is True
+    assert {k for k in text if text.get(k) != news.get(k)} == {"output", "news_scores"}

@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from marketgpt_eval.provenance import code_identity
 
-from .data import PROMPT, digest, messages, read, save, verified
+from .data import PROMPT, answer, digest, messages, read, save, verified
 
 
 class Settings(BaseModel):
@@ -34,6 +34,8 @@ class Settings(BaseModel):
     precision: Literal["auto", "bf16", "fp16"]
     seed: int
     interval: int = Field(ge=1)
+    # False: articles reach the model without their FinBERT score (text only).
+    news_scores: bool = True
 
 
 def preflight():
@@ -60,26 +62,29 @@ def preflight():
     return info
 
 
-def prefix(tokenizer, context):
+def prefix(tokenizer, context, scores=True):
     return tokenizer.apply_chat_template(
-        messages(context), tokenize=True, add_generation_prompt=True, enable_thinking=False
+        messages(context, scores),
+        tokenize=True,
+        add_generation_prompt=True,
+        enable_thinking=False,
     )
 
 
-def encode(row, tokenizer, limit):
-    prompt = prefix(tokenizer, row["context"])
-    answer = tokenizer.encode(
-        json.dumps(row["label"], ensure_ascii=False), add_special_tokens=False
+def encode(row, tokenizer, limit, scores=True):
+    prompt = prefix(tokenizer, row["context"], scores)
+    reply = tokenizer.encode(
+        json.dumps(answer(row["label"], scores), ensure_ascii=False), add_special_tokens=False
     )
-    answer.append(tokenizer.eos_token_id)
-    if len(prompt) + len(answer) > limit:
+    reply.append(tokenizer.eos_token_id)
+    if len(prompt) + len(reply) > limit:
         raise ValueError(
             f"Example {row['session']} exceeds max_length; evidence truncation refused"
         )
     return dict(
-        input_ids=prompt + answer,
-        attention_mask=[1] * (len(prompt) + len(answer)),
-        labels=[-100] * len(prompt) + answer,
+        input_ids=prompt + reply,
+        attention_mask=[1] * (len(prompt) + len(reply)),
+        labels=[-100] * len(prompt) + reply,
     )
 
 
@@ -147,7 +152,7 @@ def train(cfg, smoke=False, resume=False):
     sets = []
     for split in ("train", "validation"):
         rows = verified(cfg.dataset, split)
-        sets.append([encode(row, tokenizer, cfg.max_length) for row in rows])
+        sets.append([encode(row, tokenizer, cfg.max_length, cfg.news_scores) for row in rows])
     model, bf16 = load_base(cfg)
     model.config.use_cache = False
     if cfg.nf4:

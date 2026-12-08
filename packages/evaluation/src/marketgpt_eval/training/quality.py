@@ -23,7 +23,7 @@ def report(cfg, tokenizer):
         lengths = []
         rows = verified(root, name)
         for row in rows:
-            encoded = encode(row, tokenizer, cfg.max_length)
+            encoded = encode(row, tokenizer, cfg.max_length, cfg.news_scores)
             prompt_len = encoded["labels"].count(-100)
             if prompt_len + 384 > cfg.max_length:
                 raise ValueError(f"{name} {row['session']} exceeds inference budget")
