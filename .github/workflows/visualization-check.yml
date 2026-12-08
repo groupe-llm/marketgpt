@@ -1,0 +1,52 @@
+name: Visualization validation (temporary)
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.head_ref == 'feat/unified-visualization-engine'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run format -w apps/web
+      - name: Return formatted source for review
+        if: always()
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs'
+          const paths = [
+            'components/DecisionCard.vue',
+            'components/DecisionReplay.vue',
+            'components/ExperimentMonitor.vue',
+            'components/ExperimentOverview.vue',
+            'components/Intelligence.vue',
+            'components/ModelIntelligence.vue',
+            'components/ResearchChart.vue',
+            'visualization/data.ts',
+            'visualization/data.test.ts',
+          ]
+          for (const relative of paths) {
+            const path = 'apps/web/src/' + relative
+            const content = fs.readFileSync(path, 'utf8')
+            for (let offset = 0; offset < content.length; offset += 2000) {
+              console.log('FORMATTED_SOURCE ' + JSON.stringify({path, offset, content: content.slice(offset, offset + 2000)}))
+            }
+          }
+          JS
+      - run: npm run lint -w apps/web
+        if: always()
+      - run: npm run test -w apps/web
+        if: always()
+      - run: npm run build -w apps/web
+        if: always()
