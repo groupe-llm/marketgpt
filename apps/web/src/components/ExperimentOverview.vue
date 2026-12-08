@@ -13,6 +13,8 @@ const measures = {
 } as const
 type Measure = keyof typeof measures
 const measure = ref<Measure>('equity')
+const presentation = ref(false)
+const group = computed(() => 'portfolio-' + props.run.id)
 
 const financial = [
   ['total_return', 'Rendement', '%'],
@@ -35,20 +37,25 @@ const dates = computed(() =>
     ? [props.run.days[0].day, ...props.run.days.map((d) => d.next_session)]
     : [],
 )
-const series = computed(() =>
+const makeSeries = (metric: Measure) =>
   strategies.map((s) => {
     let peak = initial.value
     const values = props.run.days.map((d) => {
       const v = d.strategies[s].equity
       peak = Math.max(peak, v)
-      if (measure.value === 'return') return (v / initial.value - 1) * 100
-      if (measure.value === 'drawdown') return (v / peak - 1) * 100
-      if (measure.value === 'exposure') return d.strategies[s].exposure * 100
+      if (metric === 'return') return (v / initial.value - 1) * 100
+      if (metric === 'drawdown') return (v / peak - 1) * 100
+      if (metric === 'exposure') return d.strategies[s].exposure * 100
       return v
     })
-    return { name: names[s], values: [measure.value === 'equity' ? initial.value : 0, ...values] }
-  }),
-)
+    return { name: names[s], values: [metric === 'equity' ? initial.value : 0, ...values] }
+  })
+const series = computed(() => makeSeries(measure.value))
+const drawdown = computed(() => makeSeries('drawdown'))
+const exposure = computed(() => makeSeries('exposure'))
+const excess = computed(() => strategies.filter(s => s !== 'passive').map(s => ({ name: names[s], color: colors[s], values: [0, ...props.run.days.map(d => 100 * (d.strategies[s].equity - d.strategies.passive.equity) / initial.value)] })))
+const pnl = computed(() => strategies.map(s => ({ name: names[s], color: colors[s], kind: 'bar' as const, values: props.run.days.map(d => d.strategies[s].pnl) })))
+const costs = computed(() => strategies.map(s => { let total = 0; return { name: names[s], color: colors[s], values: [0, ...props.run.days.map(d => { const fill = d.strategies[s].fill; total += (fill?.fee ?? 0) + (fill?.slippage ?? 0); return total })] } }))
 
 function fmt(v: number | null | undefined, unit: string) {
   if (unit === '%') return percent(v)
@@ -77,6 +84,7 @@ function fmt(v: number | null | undefined, unit: string) {
         <div class="eyebrow">TRAJECTOIRES DES PORTEFEUILLES</div>
         <h2>{{ measures[measure] }}</h2>
       </div>
+      <button type="button" :aria-pressed="presentation" @click="presentation = !presentation">{{ presentation ? 'Mode recherche' : 'Mode présentation' }}</button>
       <select v-model="measure" aria-label="Mesure du graphique">
         <option v-for="(label, key) in measures" :key="key" :value="key">{{ label }}</option>
       </select>
@@ -86,9 +94,27 @@ function fmt(v: number | null | undefined, unit: string) {
       :series="series"
       :palette="Object.values(colors)"
       :unit="measure === 'equity' ? 'USD' : '%'"
+      :group="group" :presentation="presentation" :baseline="measure === 'equity' ? undefined : 0" :bounds="measure === 'exposure' ? [0, 100] : undefined"
       label="Quatre portefeuilles indépendants"
     />
   </section>
+  <section v-if="measure !== 'drawdown'" class="box">
+    <h2>Repli depuis le sommet</h2>
+    <Chart :dates="dates" :series="drawdown" unit="%" :baseline="0" :group="group" compact :presentation="presentation" label="Drawdown des quatre portefeuilles" />
+  </section>
+  <section v-if="measure !== 'exposure'" class="box">
+    <h2>Exposition réalisée à la clôture</h2>
+    <Chart :dates="dates" :series="exposure" unit="%" :bounds="[0, 100]" :group="group" compact :presentation="presentation" label="Exposition réalisée" />
+  </section>
+  <details v-if="!presentation" class="box">
+    <summary>Analyses complémentaires</summary>
+    <h2>Écart de rendement cumulé avec SPY passif</h2>
+    <Chart :dates="dates" :series="excess" unit="pts" :baseline="0" label="Écart en points de pourcentage" />
+    <h2>Gain ou perte par séance</h2>
+    <Chart :dates="dates.slice(1)" :series="pnl" :baseline="0" label="PnL par séance" />
+    <h2>Coûts d'exécution cumulés</h2>
+    <Chart :dates="dates" :series="costs" :baseline="0" label="Coûts cumulés" />
+  </details>
   <section class="box">
     <h2>Performances comparées</h2>
     <div class="scroll">
@@ -120,8 +146,7 @@ function fmt(v: number | null | undefined, unit: string) {
         <b
           >{{
             number(
-              100 *
-                ((run.metrics.specialized.total_return ?? 0) - (run.metrics[s].total_return ?? 0)),
+              run.metrics.specialized.total_return == null || run.metrics[s].total_return == null ? null : 100 * (run.metrics.specialized.total_return - run.metrics[s].total_return),
             )
           }}
           pts</b
