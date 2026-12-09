@@ -19,7 +19,7 @@ Plan des diapositives, déroulé de la démo, questions probables du jury et che
 | 7 | Contrôle | Le modèle de base répond 0 % de sorties valides : l'affinage est nécessaire | Tableau « Model outputs » |
 | 8 | Résultat principal | Tableau low / high / professeur / passif sur 60 séances (2025-06-09 → 2025-09-03) | Capture `overview` |
 | 9 | Analyse | Fallback 30 % → 15 %, boucles 14 → 2, 31 jours sur 60 à moins de 0,1 de la cible du professeur ; la perte de validation ne prédit pas la qualité de trading | Tableau section 6 du journal |
-| 10 | Robustesse | Run `high` sur un bloc de test plat (2025-11-28 → 2026-02-25), voir section 5 | Capture à faire |
+| 10 | Robustesse | Run `high` sur un bloc de test plat (2025-11-28 → 2026-02-25) : 97 % de sorties valides, mais le professeur et le modèle perdent légèrement (voir section 5) | Capture `lab-import-fc44134c-overview.png` |
 | 11 | Limites | Une graine, 60 séances, marché haussier, quatre paramètres changés à la fois, données Yahoo reconstruites | — |
 | 12 | Suite (v3.1) | BUY/SELL sous 2 % traité comme HOLD, pénalité de répétition, réglage sur validation puis un seul run de test | — |
 
@@ -61,7 +61,10 @@ L'archive est horodatée : chaque article et chaque prix porte la date à laquel
 L'écart-type des rendements quotidiens du portefeuille, annualisé par √252. Elle suit surtout l'exposition au marché : 9,77 % pour le passif (100 % investi), 6,65 % pour le spécialisé, 5,71 % pour le professeur. Le Sharpe vaut le rendement annualisé divisé par cette volatilité, avec un taux sans risque nul.
 
 **60 séances, est-ce suffisant ?**
-Non pour une conclusion statistique : c'est une étude descriptive. On l'a complétée par un deuxième bloc de test de régime différent (section 5). Les 371 séances de test disponibles permettraient un run plus long avec plus de temps GPU.
+Non pour une conclusion statistique : c'est une étude descriptive. On l'a complétée par un deuxième bloc de test de régime différent (section 5) : la fiabilité du modèle s'y confirme (97 % de sorties valides), mais ni le professeur ni le modèle ne battent le passif. Les 371 séances de test disponibles permettraient un run plus long avec plus de temps GPU.
+
+**Le modèle perd de l'argent sur le bloc plat, pourquoi ?**
+Le professeur perd aussi (−0,40 %) : ses règles de tendance ne fonctionnent pas dans un marché sans direction. Le modèle reproduit cette politique avec plus de transactions (56 contre 25), donc plus de coûts. Ce qu'on a démontré, c'est la transmission fiable d'une politique ; améliorer la politique elle-même est un travail séparé.
 
 **Pourquoi deux profils, et lequel retenir ?**
 Pour mesurer l'effet de la capacité sous contrainte matérielle : `low` tient en 10 Gio grâce à la quantification NF4, `high` demande 17 Gio. `high` est meilleur sur toutes les métriques du modèle et plus rapide en inférence (16 s contre 27 s). Mais il change quatre paramètres à la fois, on ne peut donc pas attribuer le gain à un seul.
@@ -88,14 +91,39 @@ Commande lancée le 9 décembre dans la session tmux `sideways` :
 bash scripts/run-profile.sh high --scenario sideways --sessions 60 --allow-reconstructed
 ```
 
-Résultats : à compléter après `sync-server.ps1` et `compare-runs.py`.
+Résultats (`ca586209`, importé localement sous `import-fc44134c…`) :
+
+| Stratégie | Rendement | Repli max. | Sharpe | Trades | Exposition moy. |
+|---|---|---|---|---|---|
+| Qwen spécialisé (`high`) | −0,94 % | −2,42 % | −0,57 | 56 | 59 % |
+| Professeur à règles | −0,40 % | −2,24 % | −0,31 | 25 | 53 % |
+| SPY passif | +1,77 % | −2,58 % | 0,74 | 1 | 100 % |
+| Qwen original | 0 % | 0 % | — | 0 | 0 % |
+
+| Sorties du modèle | Bloc haussier (`85ee2eda`) | Bloc plat (`ca586209`) |
+|---|---|---|
+| Sorties valides | 88 % | **97 %** |
+| Fallback | 15 % (9 jours) | **7 % (4 jours, tous des JSON tronqués)** |
+| Erreurs BUY/SELL sans changement de position | 4 | **0** |
+| Écart moyen de cible avec le professeur* | 0,13 | 0,17 |
+| Jours à moins de 0,1 du professeur* | 32 sur 56 | 24 sur 56 |
+| Direction juste / couverture | 40 % / 95 % | 35 % / 100 % |
+
+\* Calculé sur les jours au JSON lisible ; chaque portefeuille ayant sa propre exposition, l'écart est approximatif.
+
+**Lecture :**
+
+- **La fiabilité tient hors de la fenêtre principale**, et s'améliore même : 97 % de sorties valides, aucune erreur BUY ≈ HOLD sur ce bloc.
+- **Le professeur lui-même perd** dans un marché plat et un peu agité : ses signaux de tendance ont peu de pouvoir prédictif ici. Le modèle, qui l'imite, perd un peu plus (−0,94 % contre −0,40 %) parce qu'il trade deux fois plus (56 trades contre 25, 73 $ de coûts contre 51 $).
+- **Le passif gagne encore** (+1,77 %) : sur ces deux blocs, le *timing* fondé sur ces règles n'apporte pas de valeur. C'est une limite de la politique enseignée, pas de l'apprentissage.
+- **Message pour le jury :** l'affinage transfère fidèlement et de façon fiable une politique, y compris sur des données jamais vues ; la valeur économique dépend de la qualité de cette politique.
 
 ## 6. Check-list
 
 **Mercredi 9**
 - [x] Journal GPU commité et poussé.
-- [ ] Run sideways terminé, synchronisé, captures refaites, section 5 complétée.
-- [ ] Sauvegarde de `data/training/sync/bundles/` et `data/training/screenshots/` sur clé USB ou cloud.
+- [x] Run sideways terminé, synchronisé, captures refaites, section 5 complétée.
+- [x] Sauvegarde de `data/training/sync/bundles/` et `data/training/screenshots/` (OneDrive, `marketgpt-backup`).
 - [ ] Gel : plus de `update-server.sh`, de réentraînement ni de modification de `high.json`.
 
 **Jeudi 10**
