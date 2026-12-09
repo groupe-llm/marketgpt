@@ -356,6 +356,7 @@ Sur un environnement GPU avec des dépendances supplémentaires, utilisez direct
 
 - [Trading Lab : protocole, GPU, reprise, export et soutenance](docs/trading-lab-defence.md)
 - [Préparation du GPU et pilote privé](docs/gpu-handover.md)
+- [Journal d'exploitation GPU et analyse des runs low et high](docs/journal-gpu-2026-12-08.md)
 - [Fine-tuning financier : méthode et évaluation](docs/financial-sft.md)
 - [Collecte et provenance des données](docs/donnees.md)
 - [Replay individuel et papier prospectif](docs/trading-lab.md)
