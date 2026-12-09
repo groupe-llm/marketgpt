@@ -44,6 +44,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chat/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chat Models
+         * @description Modèles proposés dans le chat, avec leur disponibilité sur cette machine.
+         *
+         *     Ne charge aucun poids : le Qwen fine-tuné est déclaré disponible si son entraînement est
+         *     enregistré pour la configuration active et si les dépendances GPU sont installées.
+         */
+        get: operations["chat_models_api_chat_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/chat/stream": {
         parameters: {
             query?: never;
@@ -455,6 +478,32 @@ export interface components {
             /** Question */
             question: string;
         };
+        /** ChatModel */
+        ChatModel: {
+            /** Available */
+            available: boolean;
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "original" | "specialized";
+            /** Label */
+            label: string;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** ChatRequest */
+        ChatRequest: {
+            /**
+             * Model
+             * @description original : Qwen3-8B via le client LLM du chat (Ollama). specialized : Qwen3-8B + adaptateur fine-tuné, comme dans le Trading Lab (GPU requis).
+             * @default original
+             * @enum {string}
+             */
+            model?: "original" | "specialized";
+            /** Question */
+            question: string;
+        };
         /** Config */
         Config: {
             /**
@@ -516,7 +565,7 @@ export interface components {
              */
             as_of: string;
             /** Confidence */
-            confidence: number;
+            confidence?: number | null;
             /**
              * Disclaimer
              * @default Aide à la décision expérimentale issue d'un projet étudiant. Ceci n'est pas un conseil financier.
@@ -528,6 +577,10 @@ export interface components {
             justification: string;
             /** Key Factors */
             key_factors?: string[];
+            /** Model */
+            model?: string | null;
+            /** Notes */
+            notes?: string[];
             /** Ticker */
             ticker: string;
         };
@@ -1328,7 +1381,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AskRequest"];
+                "application/json": components["schemas"]["ChatRequest"];
             };
         };
         responses: {
@@ -1352,6 +1405,26 @@ export interface operations {
             };
         };
     };
+    chat_models_api_chat_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatModel"][];
+                };
+            };
+        };
+    };
     chat_stream_api_chat_stream_post: {
         parameters: {
             query?: never;
@@ -1361,7 +1434,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["AskRequest"];
+                "application/json": components["schemas"]["ChatRequest"];
             };
         };
         responses: {

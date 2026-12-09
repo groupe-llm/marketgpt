@@ -1,7 +1,7 @@
 import json
 from datetime import date
 
-from marketgpt_contracts import Action, MessageReply
+from marketgpt_contracts import Action, Decision, MessageReply
 from marketgpt_llm import Step, answer, parse_query, reply, reply_events
 from marketgpt_market_data import get_market_data
 from marketgpt_news import get_news
@@ -76,3 +76,38 @@ def test_reply_is_the_last_event():
     events = list(reply_events(QUESTION, llm=HoldLLM()))
     assert events[:-1] == [Step.MARKET, Step.NEWS, Step.MODEL]
     assert events[-1] == reply(QUESTION, llm=HoldLLM())
+
+
+def test_a_decider_replaces_the_decision_step():
+    seen = []
+
+    def decider(query):
+        seen.append(query.as_of)
+        yield Step.MARKET
+        yield Step.MODEL
+        yield Decision(
+            ticker=query.ticker, as_of=query.as_of, horizon_days=1, action="sell",
+            justification="décideur de test", model="test",
+        )  # fmt: skip
+
+    class NoDecision(HoldLLM):
+        def complete(self, messages):
+            raise AssertionError("le client ne doit servir qu'à comprendre la question")
+
+    events = list(reply_events(QUESTION, llm=NoDecision(), decider=decider))
+    assert events[:-1] == [Step.MARKET, Step.MODEL]
+    assert events[-1].decision.action == Action.SELL and events[-1].decision.model == "test"
+    assert seen == [date(2025, 3, 14)]
+    assert reply(QUESTION, llm=NoDecision(), decider=decider) == events[-1]
+
+
+def test_off_topic_questions_never_reach_the_decider():
+    class Greeting:
+        def complete_json(self, messages, schema):
+            return json.dumps({"intention": "hors_sujet", "ticker": "SPY", "as_of": ""})
+
+    def decider(query):
+        raise AssertionError("pas de décision pour un message hors sujet")
+
+    events = list(reply_events("Hello", llm=Greeting(), decider=decider))
+    assert len(events) == 1 and isinstance(events[0], MessageReply)

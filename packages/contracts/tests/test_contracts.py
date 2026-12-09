@@ -57,3 +57,23 @@ def test_chat_reply_is_a_decision_or_a_message():
     assert isinstance(adapter.validate_python(dumped), DecisionReply)
     with pytest.raises(ValidationError):
         adapter.validate_python({"kind": "message", "text": ""})
+
+
+def test_decision_without_confidence_names_its_model():
+    decision = Decision(
+        ticker="SPY",
+        as_of=date(2025, 6, 9),
+        horizon_days=1,
+        action="buy",
+        justification="Tendance positive.",
+        model="Qwen3-8B fine-tuné (high)",
+        notes=["Séance du 6 juin 2025."],
+    )
+    assert decision.confidence is None
+    again = Decision.model_validate_json(decision.model_dump_json())
+    assert again == decision
+    with pytest.raises(ValidationError):
+        Decision(
+            ticker="SPY", as_of=date(2025, 6, 9), horizon_days=1, action="buy",
+            confidence=1.5, justification="x",
+        )  # fmt: skip

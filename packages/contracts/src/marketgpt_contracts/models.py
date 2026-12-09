@@ -117,9 +117,14 @@ class Decision(BaseModel):
     as_of: date
     horizon_days: int
     action: Action
-    confidence: float = Field(ge=0, le=1)
+    # Absente quand le modèle n'en donne pas (Qwen fine-tuné) : on n'invente pas de chiffre.
+    confidence: float | None = Field(default=None, ge=0, le=1)
     justification: str
     key_factors: list[str] = Field(default_factory=list)
+    # Modèle qui a répondu, affiché sur la carte (« Qwen3-8B fine-tuné (high) »). None : original.
+    model: str | None = None
+    # Remarques ajoutées par le système, pas par le modèle (séance utilisée, date déjà vue…).
+    notes: list[str] = Field(default_factory=list)
     disclaimer: str = DISCLAIMER
 
 

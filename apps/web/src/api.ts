@@ -9,11 +9,23 @@ export interface Decision {
   as_of: string // YYYY-MM-DD
   horizon_days: number
   action: Action
-  confidence: number // 0..1
+  confidence?: number | null // 0..1, absente quand le modèle n'en donne pas (Qwen fine-tuné)
   justification: string
   key_factors: string[]
+  model?: string | null // modèle qui a répondu ; absent = Qwen original
+  notes?: string[] // remarques du système, pas du modèle
   displaySource?: string // legacy UI metadata, kept for saved conversations
   disclaimer: string
+}
+
+// Modèles proposés dans le chat (GET /api/chat/models).
+export type ChatModelId = 'original' | 'specialized'
+
+export interface ChatModel {
+  id: ChatModelId
+  label: string
+  available: boolean
+  reason?: string | null
 }
 
 // Miroir de `DecisionReply | MessageReply` (= `ChatReply` côté Python) : réponse de /api/chat.
@@ -35,13 +47,13 @@ export const ACTION_LABELS: Record<Action, string> = {
 
 const UNREACHABLE = 'API injoignable. Lance « npm run dev:app -w apps/web » à la racine du repo.'
 
-async function send(path: string, question: string): Promise<Response> {
+async function send(path: string, question: string, model?: ChatModelId): Promise<Response> {
   let res: Response
   try {
     res = await fetch(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question }),
+      body: JSON.stringify(model ? { question, model } : { question }),
     })
   } catch {
     throw new Error(UNREACHABLE)
@@ -66,8 +78,18 @@ export function ask(question: string): Promise<Decision> {
 }
 
 /** Une décision, ou un message quand la question n'appelle pas de décision. */
-export function chat(question: string): Promise<ChatReply> {
-  return post<ChatReply>('/api/chat', question)
+export async function chat(question: string, model?: ChatModelId): Promise<ChatReply> {
+  return (await send('/api/chat', question, model)).json()
+}
+
+/** Modèles du chat et leur disponibilité ; liste vide si l'API ne répond pas. */
+export async function chatModels(): Promise<ChatModel[]> {
+  try {
+    const res = await fetch('/api/chat/models')
+    return res.ok ? ((await res.json()) as ChatModel[]) : []
+  } catch {
+    return []
+  }
 }
 
 /**
@@ -77,8 +99,9 @@ export function chat(question: string): Promise<ChatReply> {
 export async function chatStream(
   question: string,
   onStep: (step: ChatStep) => void,
+  model?: ChatModelId,
 ): Promise<ChatReply> {
-  const res = await send('/api/chat/stream', question)
+  const res = await send('/api/chat/stream', question, model)
   if (!res.body) throw new Error(UNREACHABLE)
   const reader = res.body.getReader()
   const decoder = new TextDecoder()

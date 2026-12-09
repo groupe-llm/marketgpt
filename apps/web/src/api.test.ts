@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { chatStream, type ChatStep } from './api'
+import { chatModels, chatStream, type ChatStep } from './api'
 
 /** A streamed response whose body arrives in the given raw chunks. */
 function streamed(chunks: string[], status = 200): Response {
@@ -53,5 +53,41 @@ describe('chatStream', () => {
   it('explains an unreachable backend', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')))
     await expect(chatStream('q', () => {})).rejects.toThrow('API injoignable')
+  })
+})
+
+describe('model choice', () => {
+  it('sends the chosen model with the question', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(
+        streamed([
+          JSON.stringify({ type: 'reply', reply: { kind: 'message', text: 'ok' } }) + '\n',
+        ]),
+      )
+    vi.stubGlobal('fetch', fetch)
+    await chatStream('SPY ?', () => {}, 'specialized')
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+      question: 'SPY ?',
+      model: 'specialized',
+    })
+  })
+
+  it('keeps the original request when no model is chosen', async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValue(
+        streamed([
+          JSON.stringify({ type: 'reply', reply: { kind: 'message', text: 'ok' } }) + '\n',
+        ]),
+      )
+    vi.stubGlobal('fetch', fetch)
+    await chatStream('SPY ?', () => {})
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ question: 'SPY ?' })
+  })
+
+  it('lists no model when the API cannot be reached', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')))
+    await expect(chatModels()).resolves.toEqual([])
   })
 })
