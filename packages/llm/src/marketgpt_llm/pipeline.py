@@ -10,11 +10,15 @@ Deux points d'entrée pour une question en langage naturel :
 - `answer(question)` : renvoie toujours une décision (ligne de commande, route /api/ask).
 
 `decide(query)` sert à l'évaluation, avec une Query déjà construite.
+
+L'étape de décision est remplaçable (`decider=`) : l'API s'en sert pour interroger le Qwen
+fine-tuné, qui a son propre format d'entrée. Ce paquet ne connaît pas ce modèle : c'est
+`marketgpt_eval` qui le charge, et il dépend déjà de `marketgpt_llm`.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import date
 from enum import StrEnum
 
@@ -71,6 +75,9 @@ class Step(StrEnum):
 
 ChatEvent = Step | DecisionReply | MessageReply
 
+# Autre façon de décider : reçoit la question comprise, annonce ses étapes et finit par la décision.
+Decider = Callable[[Query], Iterator[Step | Decision]]
+
 
 def _decision_events(
     query: Query,
@@ -109,18 +116,25 @@ def decide(
     return _last(events).decision
 
 
-def reply_events(question: str, *, today: date | None = None, **kwargs) -> Iterator[ChatEvent]:
+def reply_events(
+    question: str, *, today: date | None = None, decider: Decider | None = None, **kwargs
+) -> Iterator[ChatEvent]:
     """Comme `reply`, en annonçant les étapes. Le dernier événement est toujours la réponse.
 
     Le même client sert deux fois : pour comprendre la question (si le client sait répondre
-    selon un schéma JSON, comme `OllamaClient`), puis pour décider.
+    selon un schéma JSON, comme `OllamaClient`), puis pour décider. Avec `decider`, seule la
+    compréhension passe par ce client ; la décision et ses étapes viennent du décideur.
     """
     llm = kwargs.pop("llm", None) or get_client()
     understood = understand(question, today, llm=llm)
     if understood.intent is not Intent.DECISION:
         yield MessageReply(text=message_for(understood))
         return
-    yield from _decision_events(understood.query, llm=llm, **kwargs)
+    if decider is None:
+        yield from _decision_events(understood.query, llm=llm, **kwargs)
+        return
+    for event in decider(understood.query):
+        yield event if isinstance(event, Step) else DecisionReply(decision=event)
 
 
 def reply(question: str, *, today: date | None = None, **kwargs) -> DecisionReply | MessageReply:

@@ -5,7 +5,7 @@ from datetime import date
 
 from marketgpt_contracts import Action, DecisionReply, MessageReply
 from marketgpt_decision import DECISION_SCHEMA
-from marketgpt_llm import Intent, answer, parse_query, reply, understand
+from marketgpt_llm import Intent, LLMUnavailableError, answer, parse_query, reply, understand
 from marketgpt_llm.query_parser import MAX_REACTION_CHARS, QUERY_SCHEMA
 
 TODAY = date(2026, 12, 4)  # un vendredi
@@ -179,3 +179,13 @@ def test_other_asset_with_a_date_still_asks_the_llm():
     )
     out = reply("Tesla au 2025-06-03, je vends ?", today=TODAY, llm=llm)
     assert isinstance(out, MessageReply) and len(llm.prompts) == 1 and llm.decisions == 0
+
+
+def test_an_unreachable_llm_falls_back_to_rules():
+    class Down:
+        def complete_json(self, messages, schema):
+            raise LLMUnavailableError("Ollama injoignable")
+
+    understood = understand("SPY au 12/06/2025 ?", TODAY, llm=Down())
+    assert understood.intent is Intent.DECISION
+    assert understood.query.as_of == date(2025, 6, 12)

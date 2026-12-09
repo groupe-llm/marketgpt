@@ -28,6 +28,8 @@ from typing import Any
 
 from marketgpt_contracts import DEFAULT_HORIZON_DAYS, DEFAULT_TICKER, SUPPORTED_TICKERS, Query
 
+from .clients import LLMUnavailableError
+
 _ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 _FR = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b")
 # Demande de décision explicite sur l'indice : la question se comprend sans appeler le LLM.
@@ -136,6 +138,10 @@ def _llm_fields(question: str, today: date, llm: Any) -> dict[str, Any]:
     try:
         data = json.loads(llm.complete_json(messages, QUERY_SCHEMA))
     except (ValueError, TypeError):
+        return {}
+    except LLMUnavailableError:
+        # Ollama absent : les règles suffisent à lire la question. Utile au mode fine-tuné,
+        # qui décide sans Ollama ; en mode original, la décision échouera ensuite avec ce message.
         return {}
     if not isinstance(data, dict):
         return {}

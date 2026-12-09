@@ -44,6 +44,8 @@ Un message a deux parties. La première est une phrase écrite par le modèle, d
 
 Le code HTTP part avant la fin du traitement : une erreur arrive donc en dernière ligne, `{"type": "error", "status": 503, "detail": "..."}`, avec le message que renverrait `/api/chat`.
 
+L'étape de décision est remplaçable : `reply_events(question, decider=...)`. Le client LLM ne sert alors qu'à comprendre la question, et le décideur annonce ses propres étapes puis renvoie la `Decision`. C'est ainsi que l'API branche le Qwen fine-tuné (`"model": "specialized"`), qui a un autre format d'entrée que le prompt du chat. Voir `apps/api/src/marketgpt_api/specialized.py`.
+
 Réglages fixes du client (`clients.py`) : température 0, raisonnement de Qwen3 désactivé, contexte explicite (Ollama tronque sans prévenir au-delà de 4 096 tokens sinon), sortie JSON imposée.
 
 ## Lancer avec le vrai modèle
@@ -88,6 +90,38 @@ Ollama tourne sur `srv-fisati`, lancé sur la M40 avec `CUDA_VISIBLE_DEVICES=2 o
 ```bash
 ssh -N -L 11434:localhost:11434 <utilisateur>@172.27.129.20
 ```
+
+## Chat avec le Qwen fine-tuné
+
+Le sélecteur « Qwen original / Qwen fine-tuné » en haut du chat choisit le modèle qui décide. En mode fine-tuné, l'API envoie `"model": "specialized"` et le décideur `apps/api/src/marketgpt_api/specialized.py` interroge Qwen3-8B avec l'adaptateur entraîné, exactement comme le Trading Lab :
+
+- même format d'entrée qu'à l'entraînement : trois signaux de prix et un portefeuille neutre, 50 % exposé sur 10 000 USD (comme `/api/research/interpret`) ;
+- mêmes contrôles de la réponse (`lab_allocation`) et même verrou GPU que les expériences ;
+- séance utilisée : la dernière de l'archive à la date demandée, signalée sur la carte si elle diffère ;
+- la carte indique le modèle, l'exposition visée, les signaux cités, les risques, et si la séance appartient à l'entraînement, à la validation ou au test. Pas de jauge de confiance : le modèle n'en donne pas.
+
+Le modèle ne lit ni actualités ni indicateurs, et ne prévoit que la séance suivante. Pour la démo, prendre des dates de la période de test (à partir du 9 juin 2025).
+
+Il faut le GPU, les poids et l'adaptateur : sur un PC, le choix est grisé et `GET /api/chat/models` en donne la raison. Lecture de la question : Ollama s'il répond, sinon les règles (écrire la date en clair).
+
+Sur le serveur, dans tmux, sans aucune expérience ni entraînement en cours sur le GPU 2 :
+
+```bash
+cd ~/marketgpt
+export CUDA_DEVICE_ORDER=PCI_BUS_ID CUDA_VISIBLE_DEVICES=2
+export MARKETGPT_TRAIN_CONFIG=$PWD/configs/training/high.json   # adaptateur des derniers résultats
+export MARKETGPT_KEEP_MODEL=1   # garde le modèle chargé entre deux questions
+bash scripts/gpu.sh app
+```
+
+Puis, sur le portable : `ssh -N -L 5173:localhost:5173 <utilisateur>@172.27.129.20` et http://localhost:5173. La première réponse charge le modèle (environ 16 Go) ; les suivantes prennent une vingtaine de secondes. Avec `MARKETGPT_KEEP_MODEL=1`, le GPU reste occupé tant que l'API tourne : l'arrêter avant de lancer une expérience.
+
+| Réponse | Cause |
+| --- | --- |
+| 503 « aucun entraînement complet enregistré » | `MARKETGPT_TRAIN_CONFIG` ne pointe pas vers la config de l'adaptateur (`high.json`) |
+| 409 « GPU occupé » | Une expérience du Trading Lab tient le GPU |
+| 422 « Pas de séance dans l'archive » | Date antérieure à l'archive |
+| 502 « Réponse du Qwen fine-tuné invalide » | Réponse hors format (boucle, exposition incohérente) : 15 % des décisions du run `high` dans le Trading Lab |
 
 ## Variables
 
