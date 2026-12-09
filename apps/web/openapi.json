@@ -134,6 +134,67 @@
     "title": "AskRequest",
     "type": "object"
    },
+   "ChatModel": {
+    "properties": {
+     "available": {
+      "title": "Available",
+      "type": "boolean"
+     },
+     "id": {
+      "enum": [
+       "original",
+       "specialized"
+      ],
+      "title": "Id",
+      "type": "string"
+     },
+     "label": {
+      "title": "Label",
+      "type": "string"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     }
+    },
+    "required": [
+     "id",
+     "label",
+     "available"
+    ],
+    "title": "ChatModel",
+    "type": "object"
+   },
+   "ChatRequest": {
+    "properties": {
+     "model": {
+      "default": "original",
+      "description": "original : Qwen3-8B via le client LLM du chat (Ollama). specialized : Qwen3-8B + adaptateur fine-tuné, comme dans le Trading Lab (GPU requis).",
+      "enum": [
+       "original",
+       "specialized"
+      ],
+      "title": "Model",
+      "type": "string"
+     },
+     "question": {
+      "title": "Question",
+      "type": "string"
+     }
+    },
+    "required": [
+     "question"
+    ],
+    "title": "ChatRequest",
+    "type": "object"
+   },
    "Config": {
     "additionalProperties": false,
     "properties": {
@@ -237,10 +298,17 @@
       "type": "string"
      },
      "confidence": {
-      "maximum": 1.0,
-      "minimum": 0.0,
-      "title": "Confidence",
-      "type": "number"
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Confidence"
      },
      "disclaimer": {
       "default": "Aide à la décision expérimentale issue d'un projet étudiant. Ceci n'est pas un conseil financier.",
@@ -262,6 +330,24 @@
       "title": "Key Factors",
       "type": "array"
      },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Notes",
+      "type": "array"
+     },
      "ticker": {
       "title": "Ticker",
       "type": "string"
@@ -272,7 +358,6 @@
      "as_of",
      "horizon_days",
      "action",
-     "confidence",
      "justification"
     ],
     "title": "Decision",
@@ -2177,7 +2262,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/AskRequest"
+        "$ref": "#/components/schemas/ChatRequest"
        }
       }
      },
@@ -2223,6 +2308,29 @@
     "summary": "Chat"
    }
   },
+  "/api/chat/models": {
+   "get": {
+    "description": "Modèles proposés dans le chat, avec leur disponibilité sur cette machine.\n\nNe charge aucun poids : le Qwen fine-tuné est déclaré disponible si son entraînement est\nenregistré pour la configuration active et si les dépendances GPU sont installées.",
+    "operationId": "chat_models_api_chat_models_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ChatModel"
+         },
+         "title": "Response Chat Models Api Chat Models Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Chat Models"
+   }
+  },
   "/api/chat/stream": {
    "post": {
     "description": "Comme /api/chat, mais annonce l'avancement : une ligne JSON par étape (NDJSON).\n\nUne question hors sujet ne produit qu'une ligne, la réponse : aucune étape à afficher.",
@@ -2231,7 +2339,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/AskRequest"
+        "$ref": "#/components/schemas/ChatRequest"
        }
       }
      },

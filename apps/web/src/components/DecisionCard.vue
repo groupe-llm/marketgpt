@@ -6,8 +6,10 @@ import { research, type Snapshot } from '../research'
 const Chart = defineAsyncComponent(() => import('./ResearchChart.vue'))
 const props = defineProps<{ decision: Decision }>()
 
-const pct = computed(() => Math.round(props.decision.confidence * 100))
-const segments = computed(() => Math.round(props.decision.confidence * 10))
+// Le Qwen fine-tuné ne donne pas de confiance : la jauge disparaît plutôt qu'afficher un chiffre.
+const confidence = computed(() => props.decision.confidence ?? null)
+const pct = computed(() => Math.round((confidence.value ?? 0) * 100))
+const segments = computed(() => Math.round((confidence.value ?? 0) * 10))
 const date = computed(() =>
   new Date(`${props.decision.as_of}T12:00:00`).toLocaleDateString('fr-FR', {
     day: 'numeric',
@@ -55,7 +57,9 @@ async function loadObservations() {
       <div class="verdict">
         <span class="glyph" aria-hidden="true">{{ glyph }}</span>
         <div>
-          <div class="eyebrow">{{ decision.displaySource ?? 'Recommandation' }}</div>
+          <div class="eyebrow">
+            {{ decision.model ?? decision.displaySource ?? 'Recommandation' }}
+          </div>
           <div class="action">{{ ACTION_LABELS[decision.action] }}</div>
         </div>
       </div>
@@ -66,7 +70,7 @@ async function loadObservations() {
       </div>
     </header>
 
-    <div class="confidence">
+    <div v-if="confidence !== null" class="confidence">
       <div class="conf-label">
         <span>Confiance déclarée · non calibrée</span>
         <span class="mono">{{ pct }} %</span>
@@ -80,6 +84,10 @@ async function loadObservations() {
 
     <ul v-if="decision.key_factors.length" class="factors">
       <li v-for="f in decision.key_factors" :key="f">{{ f }}</li>
+    </ul>
+
+    <ul v-if="decision.notes?.length" class="notes">
+      <li v-for="n in decision.notes" :key="n">{{ n }}</li>
     </ul>
 
     <details class="observations">
@@ -225,6 +233,15 @@ async function loadObservations() {
   border-radius: 8px;
   background: var(--tone-soft);
   color: var(--text);
+}
+.notes {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.notes li + li {
+  margin-top: 3px;
 }
 .disclaimer {
   margin-top: 16px;

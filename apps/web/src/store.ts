@@ -1,6 +1,6 @@
 // État global de l'interface : conversations (persistées dans le navigateur) et sélection.
 import { computed, reactive, watch } from 'vue'
-import type { Action, ChatStep, Decision } from './api'
+import type { Action, ChatModelId, ChatStep, Decision } from './api'
 
 export type Message =
   | { id: string; role: 'user'; text: string; at: number }
@@ -17,6 +17,15 @@ export interface Conversation {
 }
 
 const STORAGE_KEY = 'marketgpt.conversations.v1'
+const MODEL_KEY = 'marketgpt.chat-model'
+
+function loadModel(): ChatModelId {
+  try {
+    return localStorage.getItem(MODEL_KEY) === 'specialized' ? 'specialized' : 'original'
+  } catch {
+    return 'original'
+  }
+}
 
 function load(): Conversation[] {
   try {
@@ -32,7 +41,19 @@ export const state = reactive({
   activeId: null as string | null,
   pending: {} as Record<string, boolean>,
   steps: {} as Record<string, ChatStep>, // étape en cours, seulement pour une décision
+  model: loadModel(), // modèle choisi dans le chat, mémorisé dans le navigateur
 })
+
+watch(
+  () => state.model,
+  (value) => {
+    try {
+      localStorage.setItem(MODEL_KEY, value)
+    } catch {
+      /* stockage indisponible : le choix reste en mémoire */
+    }
+  },
+)
 
 watch(
   () => state.conversations,

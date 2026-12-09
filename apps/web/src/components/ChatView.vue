@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import ModelComparison from './ModelComparison.vue'
-import { computed, nextTick, ref, watch } from 'vue'
-import { chatStream, type ChatStep } from '../api'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { chatModels, chatStream, type ChatModel, type ChatStep } from '../api'
 import { activeConversation, ensureConversation, pushMessage, state, uid } from '../store'
 import DecisionCard from './DecisionCard.vue'
 
@@ -15,23 +15,47 @@ const conv = activeConversation
 const messages = computed(() => conv.value?.messages ?? [])
 const busy = computed(() => (conv.value ? !!state.pending[conv.value.id] : false))
 
+// Modèle du chat : Qwen original (prompt du chat, via Ollama) ou Qwen fine-tuné (format
+// d'entraînement, GPU et adaptateur requis). La liste vient de l'API, avec sa disponibilité.
+const models = ref<ChatModel[]>([])
+const specialized = computed(() => models.value.find((m) => m.id === 'specialized'))
+onMounted(async () => {
+  models.value = await chatModels()
+  if (state.model === 'specialized' && !specialized.value?.available) state.model = 'original'
+})
+const fineTuned = computed(() => state.model === 'specialized')
+
 const SUGGESTIONS = [
   { label: 'Mi-mars 2025', q: "SPY au 2025-03-14, j'achète ou je vends ?" },
   { label: 'Sur un mois', q: 'SPY au 02/06/2025, je garde sur un mois ?' },
   { label: 'Rentrée 2025', q: 'SPY au 2025-09-01 : achat, vente ou on attend ?' },
   { label: 'Pour demain', q: 'SPY au 2025-11-20, quelle position pour demain ?' },
 ]
+// Période de test du modèle fine-tuné (à partir du 9 juin 2025) : des séances jamais vues.
+const SUGGESTIONS_FINE_TUNED = [
+  { label: 'Juin 2025', q: "SPY au 2025-06-12, j'achète ou je vends ?" },
+  { label: 'Rentrée 2025', q: 'SPY au 2025-09-02 : achat, vente ou je conserve ?' },
+  { label: 'Novembre 2025', q: 'SPY au 2025-11-20, quelle position pour demain ?' },
+  { label: 'Printemps 2026', q: "SPY au 2026-04-15, j'achète ou je vends ?" },
+]
+const suggestions = computed(() => (fineTuned.value ? SUGGESTIONS_FINE_TUNED : SUGGESTIONS))
 
 // Étapes d'une décision, affichées quand l'API annonce qu'elles commencent. Avant la première
 // (le temps que le modèle lise la question) et pour une question hors sujet : points d'attente.
+// Le modèle fine-tuné ne lit pas d'actualités : il n'a pas cette étape.
 const STEPS: { key: ChatStep; label: string }[] = [
   { key: 'market', label: 'Lecture du marché' },
   { key: 'news', label: 'Tri des actualités' },
   { key: 'model', label: 'Consultation du modèle' },
 ]
+const STEPS_FINE_TUNED: { key: ChatStep; label: string }[] = [
+  { key: 'market', label: 'Lecture des signaux de prix' },
+  { key: 'model', label: 'Consultation du Qwen fine-tuné' },
+]
+const steps = computed(() => (fineTuned.value ? STEPS_FINE_TUNED : STEPS))
 const step = computed(() => {
   const current = conv.value ? state.steps[conv.value.id] : undefined
-  return STEPS.findIndex((s) => s.key === current)
+  return steps.value.findIndex((s) => s.key === current)
 })
 
 async function scrollToEnd() {
@@ -66,7 +90,7 @@ async function send(text?: string) {
   autosize()
   state.pending[id] = true
   try {
-    const reply = await chatStream(question, (s) => (state.steps[id] = s))
+    const reply = await chatStream(question, (s) => (state.steps[id] = s), state.model)
     if (reply.kind === 'decision') {
       pushMessage(id, { id: uid(), role: 'assistant', decision: reply.decision, at: Date.now() })
     } else {
@@ -105,6 +129,29 @@ const time = (at: number) =>
         </svg>
       </button>
       <h2>{{ conv?.title ?? 'Nouvelle analyse' }}</h2>
+      <div class="models" role="radiogroup" aria-label="Modèle qui répond">
+        <button
+          type="button"
+          role="radio"
+          :aria-checked="!fineTuned"
+          :class="{ on: !fineTuned }"
+          :disabled="busy"
+          @click="state.model = 'original'"
+        >
+          Qwen original
+        </button>
+        <button
+          type="button"
+          role="radio"
+          :aria-checked="fineTuned"
+          :class="{ on: fineTuned }"
+          :disabled="busy || !specialized?.available"
+          :title="specialized?.available ? specialized.label : (specialized?.reason ?? '')"
+          @click="state.model = 'specialized'"
+        >
+          Qwen fine-tuné
+        </button>
+      </div>
       <span class="badge">SPY · S&amp;P 500</span>
     </header>
 
@@ -112,12 +159,16 @@ const time = (at: number) =>
       <!-- Écran d'accueil -->
       <div v-if="!messages.length" class="welcome">
         <h1>Analyser le marché</h1>
-        <p class="lede">
+        <p v-if="fineTuned" class="lede">
+          Le Qwen fine-tuné décide pour la séance suivante à partir de trois signaux de prix, sans
+          actualités, comme à l'entraînement. Préférez une date de la période de test.
+        </p>
+        <p v-else class="lede">
           Choisissez une séance de SPY pour examiner les signaux disponibles et obtenir une décision
           argumentée.
         </p>
         <div class="suggestions">
-          <button v-for="s in SUGGESTIONS" :key="s.q" class="suggestion" @click="send(s.q)">
+          <button v-for="s in suggestions" :key="s.q" class="suggestion" @click="send(s.q)">
             <span class="s-label">{{ s.label }}</span>
             <span class="s-q">{{ s.q }}</span>
           </button>
@@ -147,7 +198,7 @@ const time = (at: number) =>
         <li v-if="busy" class="row assistant">
           <div v-if="step >= 0" class="thinking" aria-live="polite">
             <div
-              v-for="(s, i) in STEPS"
+              v-for="(s, i) in steps"
               :key="s.key"
               class="step"
               :class="{ done: i < step, now: i === step }"
@@ -222,6 +273,32 @@ const time = (at: number) =>
 }
 .menu {
   display: none;
+}
+.models {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.models button {
+  border: 0;
+  border-radius: 999px;
+  padding: 4px 11px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+.models button.on {
+  color: var(--text);
+  background: var(--panel);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.models button:disabled:not(.on) {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 .badge {
   display: inline-flex;
